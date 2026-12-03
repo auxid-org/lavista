@@ -1,0 +1,5 @@
+module lavista;
+
+namespace lv
+{
+}
