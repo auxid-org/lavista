@@ -1,1 +1,140 @@
-LaVista (webview edition)
+<div align="center">
+  <img src="logo.png" alt="LaVista Logo" width="190" style="border-radius: 1.15rem;"/>
+  <br/>
+
+  <img src="https://img.shields.io/badge/license-Apache_2.0-darkblue.svg" alt="License"/>
+  <img src="https://img.shields.io/badge/standard-C%2B%2B20-darkred.svg" alt="C++ Standard"/>
+  <img src="https://img.shields.io/badge/compiler-MSVC | Clang-darkgreen.svg" alt="Compiler"/>
+  <img src="https://img.shields.io/badge/platforms-Windows | macOS | Linux-darkslateblue.svg" alt="Platforms"/>
+
+  <p style="padding-top: 0.2rem;">
+    <b>LaVista: A Modern Platform for C++ Desktop Apps.</b>
+  </p>
+</div>
+
+LaVista is a C++20 library for desktop apps whose window content is a web page. You write the app logic in C++ and the interface as a single-page app (SPA), and LaVista puts the SPA in a native window. It uses the webview the operating system already has, so an app ships without a browser engine of its own. It is built on [Auxid](https://github.com/auxid-org/Auxid), and the API is free functions in the `LaVista` namespace, from `import lavista;`.
+
+<div align="center">
+  <img src="example.png" alt="The hello-lavista example on macOS" width="640"/>
+  <br/>
+  <sub>hello-lavista on macOS</sub>
+</div>
+
+| Platform | Webview | Notes |
+| --- | --- | --- |
+| Windows | WebView2 (Edge's Chromium) | Needs the WebView2 runtime, which Windows 10 and 11 normally have |
+| macOS | WKWebView, through native Cocoa code | arm64. WebGPU works in the page |
+| Linux | WebKitGTK 6.0 on GTK 4 | |
+
+> LaVista was IASoft's webview platform for Axiom 1.0 and is being brought back here. So far it has been built and run on macOS only. Windows and Linux are next.
+
+## Quick start
+
+You need CMake 3.28 or newer and Clang or MSVC. On macOS use Homebrew LLVM (`brew install llvm ninja`), because AppleClang can't build C++20 modules. On Linux you also need the GTK 4 and WebKitGTK 6.0 development packages (`libgtk-4-dev libwebkitgtk-6.0-dev` on Debian and Ubuntu).
+
+```cmake
+cmake_minimum_required(VERSION 3.28)
+project(my_app C CXX)
+if(APPLE)
+  enable_language(OBJC OBJCXX)
+endif()
+
+include(FetchContent)
+
+FetchContent_Declare(
+  LaVista
+  GIT_REPOSITORY https://github.com/auxid-org/LaVista.git
+  GIT_TAG        main  # pin a commit
+)
+FetchContent_MakeAvailable(LaVista)
+
+auxid_setup_project()
+
+add_executable(my_app main.cpp)
+set_target_properties(my_app PROPERTIES CXX_SCAN_FOR_MODULES ON)
+target_link_libraries(my_app PRIVATE LaVista)
+```
+
+`main.cpp`, which opens a window on the page in `web/`:
+
+```cpp
+#include <auxid/macros.hpp>
+
+import lavista;
+
+using namespace au;
+
+auto run() -> Result<void>
+{
+  LaVista::WindowCreateOptions options;
+  options.title = "My App";
+  options.spa_bundle_path = "web";  // a folder with index.html, e.g. a Vite or Astro dist/
+  options.icon_path = "web/icon.png";
+  options.width = 1024;
+  options.height = 768;
+
+  AU_TRY_VAR(window, LaVista::create_window(options));
+
+  // Sleep until there is something to do; stop when the window closes.
+  while (LaVista::update_window(window))
+    LaVista::wait_for_events(window);
+
+  return LaVista::destroy_window(window);
+}
+
+auto main() -> int
+{
+  auxid::MainThreadGuard guard;
+  auto result = run();
+  if (result.is_err())
+  {
+    auxid::get_thread_logger().error("{}", result.unwrap_err());
+    return 1;
+  }
+  return 0;
+}
+```
+
+The page is plain HTML, CSS and JavaScript, with no build step needed. LaVista serves the folder to the webview and draws a title bar with the window controls above it. [examples/hello-lavista](examples/hello-lavista) is this program with a small page.
+
+## What's in it
+
+**Windows.** Create, show, hide, move, resize, maximize, minimize and fullscreen windows, and read their placement. `bind_window_before_close` lets the app ask before a window closes. `get_displays` lists the monitors, and `WindowCreateOptions.display_index` picks one.
+
+**Title bar.** By default LaVista draws a title bar with the window's icon, title and controls. `set_window_titlebar` replaces it with your own HTML, and `set_window_drag_strip` lets part of the page drag the window instead.
+
+**C++ and the page.** `bind_window_function` makes a C++ function callable from JavaScript, and `bind_window_event` and `dispatch_window_event` send events both ways. `eval_window_script` runs JavaScript in the page. `post_binary_data` sends raw bytes to the page without encoding them as text, and the [liblavista](JavaScript/liblavista) package receives them there.
+
+**Desktop.** File and folder dialogs, dragging files into and out of the window, moving files to the trash, showing a file in Finder or Explorer, opening links in the default browser, and the system's light or dark setting.
+
+**Navigation.** The page's own routes stay in the window, `http`, `https` and `mailto` links open in the system browser, and a file dropped on the page never replaces it. Every platform makes that decision in the same code.
+
+**Embedded pages.** `lavista_embed_bundle(<target> DIR <dist-dir>)` packs a built SPA into the executable, and `load_embedded_bundle()` serves it from there, so the app ships as one file. This works on Windows and Linux.
+
+**Asking what works.** `supports(Capability)` says whether the current platform can do something, such as dragging files out or raising a window, so code can branch on it instead of guessing. [docs/CONTRACT.md](docs/CONTRACT.md) has the rules each platform follows.
+
+## Building and testing
+
+```bash
+cmake --preset LaVista-arm64-darwin
+cmake --build --preset LaVista-arm64-darwin --config Release
+ctest --preset LaVista-arm64-darwin
+```
+
+| Target | Presets |
+| --- | --- |
+| macOS | `LaVista-arm64-darwin` |
+| Linux | `LaVista-x64-linux`, `LaVista-arm64-linux` (Clang), and `-gcc` versions |
+| Windows | `LaVista-x64-windows-msvc`, `LaVista-x64-windows-clang`, `LaVista-x64-windows` (Visual Studio), and ARM64 versions |
+
+Examples and tests build when LaVista is the top-level project. `LAVISTA_TEST_AFFORDANCES`, on by default, compiles in the hooks tests use to drive a window, such as running scripts and faking file drops. Turn it off for release builds; the API stays the same.
+
+## Related
+
+[LogicBlocks](https://github.com/auxid-org/LogicBlocks), a visual logic editor, will be the first app built on LaVista.
+
+## License
+
+Copyright © 2026 IASoft (PVT) LTD. Licensed under the [Apache License, Version 2.0](LICENSE).
+
+[webview](https://github.com/webview/webview), [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) and [stb](https://github.com/nothings/stb) are downloaded at build time and keep their own licenses.
