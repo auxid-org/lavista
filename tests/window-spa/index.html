@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>LaVista window test</title>
+</head>
+<body>
+  <p id="log">LaVista window test page</p>
+  <script>
+    // Every result goes back to C++ through the lv_test_report event binding as one JSON string.
+    const report = (stage, data) => window.lv_test_report(JSON.stringify(Object.assign({ stage }, data || {})));
+
+    // C++ -> page events, answered straight back.
+    window.addEventListener('lv-test-ping', (e) => report('event', { detail: e.detail }));
+    // The drop detail is the resolver's JSON as a string on every platform; the page parses it.
+    window.addEventListener('lavista-external-drop', (e) => report('drop', {
+      detailType: typeof e.detail,
+      detail: typeof e.detail === 'string' ? JSON.parse(e.detail) : e.detail,
+    }));
+
+    // Binary data: WebView2 shared buffers, or the lavista-bin-ready + fetch path (the same two
+    // paths the liblavista package listens on).
+    const onBytes = (buf) => {
+      const bytes = new Uint8Array(buf);
+      report('binary', { length: bytes.length, first: bytes[0], last: bytes[bytes.length - 1] });
+    };
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.addEventListener('sharedbufferreceived', (e) => {
+        const buffer = e.getBuffer();
+        onBytes(buffer.slice(0));
+        window.chrome.webview.releaseBuffer(buffer);
+      });
+    }
+    window.addEventListener('lavista-bin-ready', async (e) => {
+      try {
+        const response = await fetch('lavista-bin://' + e.detail);
+        onBytes(await response.arrayBuffer());
+      } catch (err) {
+        report('binary', { error: String(err) });
+      }
+    });
+
+    // Page -> C++ function call with a reply.
+    (async () => {
+      try {
+        const sum = await window.lv_test_add(2, 3);
+        report('call', { sum });
+      } catch (err) {
+        report('call', { error: String(err) });
+      }
+      report('ready', { href: location.href });
+    })();
+  </script>
+</body>
+</html>

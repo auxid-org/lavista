@@ -40,6 +40,10 @@ else()
     set(LAVISTA_TEST_AFFORDANCES_VALUE 0)
 endif()
 
+# WindowTests opens a real window, so it needs a desktop session. It is always built with the tests;
+# this option adds it to ctest. CI turns it on (under Xvfb on Linux).
+option(LAVISTA_WINDOW_TESTS "Run WindowTests (needs a display) as part of ctest" OFF)
+
 include(cmake/find_deps.cmake)
 include(cmake/LaVistaEmbedBundle.cmake)
 
