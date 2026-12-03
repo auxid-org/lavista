@@ -127,7 +127,7 @@ ctest --preset LaVista-arm64-darwin
 | Linux | `LaVista-x64-linux`, `LaVista-arm64-linux` (Clang), and `-gcc` versions |
 | Windows | `LaVista-x64-windows-msvc`, `LaVista-x64-windows-clang`, `LaVista-x64-windows` (Visual Studio), and ARM64 versions |
 
-Examples and tests build when LaVista is the top-level project. `LAVISTA_TEST_AFFORDANCES`, on by default, compiles in the hooks tests use to drive a window, such as running scripts and faking file drops. Turn it off for release builds; the API stays the same.
+Examples and tests build when LaVista is the top-level project. `TestSuite` holds the tests that need no window (the navigation policy, file-dialog filters, JSON helpers and the embedded-bundle format). `WindowTests` opens a real window and checks the round trips between C++ and the page: function calls, events both ways, script evaluation, title and size, file drops and binary data. It needs a desktop session, so configure with `-DLAVISTA_WINDOW_TESTS=ON` to make `ctest` run it; CI does this on every platform, under Xvfb on Linux. `LAVISTA_TEST_AFFORDANCES`, on by default, compiles in the hooks tests use to drive a window, such as running scripts and faking file drops. Turn it off for release builds; the API stays the same.
 
 ## Related
 
@@ -137,4 +137,4 @@ Examples and tests build when LaVista is the top-level project. `LAVISTA_TEST_AF
 
 Copyright © 2026 IASoft (PVT) LTD. Licensed under the [Apache License, Version 2.0](LICENSE).
 
-[webview](https://github.com/webview/webview), [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) and [stb](https://github.com/nothings/stb) are downloaded at build time and keep their own licenses.
+[webview](https://github.com/webview/webview) and [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) are downloaded at build time and keep their own licenses. `stb_image.h` from [stb](https://github.com/nothings/stb) is copied into [third_party/stb](third_party/stb), under its MIT or public domain license.
