@@ -22,26 +22,9 @@
  * Re-exported by `import lavista`. Types live in namespace `LaVista` and use LibAuxid aliases from `au`.
  */
 
-module;
-
-#include <format>
-#include <string_view>
-
 export module lavista.definitions;
 
 export import auxid;
-
-// Auxid 0.7's au::Error has no std::formatter, and LaVista formats errors with
-// "{}" throughout. Format one the way Error::describe() renders it.
-// TODO: move upstream into LibAuxid, next to Error.
-template<> struct std::formatter<au::Error, char> : std::formatter<std::string_view, char>
-{
-  auto format(const au::Error &error, std::format_context &ctx) const
-  {
-    const auto text = error.describe();
-    return std::formatter<std::string_view, char>::format(std::string_view(text.data(), text.size()), ctx);
-  }
-};
 
 export namespace LaVista
 {

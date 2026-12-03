@@ -31,10 +31,14 @@ auto run_app() -> Result<void>
 {
   auto &logger = auxid::get_thread_logger();
 
+  // The page is copied next to the executable at build time (see CMakeLists.txt).
+  AU_TRY_VAR(exe, env::executable_path());
+  const auto spa_dir = exe.parent_path() / "hello-lavista-spa";
+
   LaVista::WindowCreateOptions win_opts;
   win_opts.title = "Hello LaVista";
-  win_opts.spa_bundle_path = "spa-template/dist";
-  win_opts.icon_path = "spa-template/public/logo-mark.png";
+  win_opts.spa_bundle_path = String(spa_dir.string().c_str());
+  win_opts.icon_path = String((spa_dir / "logo-mark.png").string().c_str());
   win_opts.width = 800;
   win_opts.height = 600;
 

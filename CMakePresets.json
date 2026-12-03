@@ -171,6 +171,10 @@
     {
       "name": "LaVista-wasm32-emscripten",
       "configurePreset": "LaVista-wasm32-emscripten"
+    },
+    {
+      "name": "LaVista-arm64-darwin",
+      "configurePreset": "LaVista-arm64-darwin"
     }
   ],
   "testPresets": [
@@ -225,6 +229,14 @@
     {
       "name": "LaVista-wasm32-emscripten",
       "configurePreset": "LaVista-wasm32-emscripten",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "LaVista-arm64-darwin",
+      "configurePreset": "LaVista-arm64-darwin",
       "configuration": "Release",
       "output": {
         "outputOnFailure": true

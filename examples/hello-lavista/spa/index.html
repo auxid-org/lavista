@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hello LaVista</title>
+  <style>
+    :root { color-scheme: light dark; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem;
+      font-family: system-ui, sans-serif; background: Canvas; color: CanvasText;
+    }
+    img { width: 96px; }
+    h1 { margin: 0; font-size: 2rem; }
+    p { margin: 0; opacity: 0.7; }
+    code { font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <img src="logo-mark.png" alt="LaVista logo" draggable="false">
+  <h1>Hello LaVista</h1>
+  <p>A web page in a native window, drawn by the system webview.</p>
+  <p><code id="engine"></code></p>
+  <script>
+    // navigator.gpu only says the API exists; an adapter says there is a GPU it can use.
+    const engine = document.getElementById('engine');
+    engine.textContent = 'WebGPU: checking';
+    (async () => {
+      if (!('gpu' in navigator)) { engine.textContent = 'WebGPU: not available'; return; }
+      try {
+        const adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) { engine.textContent = 'WebGPU: API present, no GPU adapter'; return; }
+        const info = adapter.info || {};
+        const name = [info.vendor, info.architecture || info.description].filter(Boolean).join(' ');
+        engine.textContent = 'WebGPU: available' + (name ? ' (' + name + ')' : '');
+      } catch (e) {
+        engine.textContent = 'WebGPU: API present, adapter request failed';
+      }
+    })();
+  </script>
+</body>
+</html>
