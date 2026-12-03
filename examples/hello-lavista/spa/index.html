@@ -23,7 +23,21 @@
   <p>A web page in a native window, drawn by the system webview.</p>
   <p><code id="engine"></code></p>
   <script>
-    document.getElementById('engine').textContent = 'WebGPU: ' + ('gpu' in navigator ? 'available' : 'not available');
+    // navigator.gpu only says the API exists; an adapter says there is a GPU it can use.
+    const engine = document.getElementById('engine');
+    engine.textContent = 'WebGPU: checking';
+    (async () => {
+      if (!('gpu' in navigator)) { engine.textContent = 'WebGPU: not available'; return; }
+      try {
+        const adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) { engine.textContent = 'WebGPU: API present, no GPU adapter'; return; }
+        const info = adapter.info || {};
+        const name = [info.vendor, info.architecture || info.description].filter(Boolean).join(' ');
+        engine.textContent = 'WebGPU: available' + (name ? ' (' + name + ')' : '');
+      } catch (e) {
+        engine.textContent = 'WebGPU: API present, adapter request failed';
+      }
+    })();
   </script>
 </body>
 </html>

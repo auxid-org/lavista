@@ -22,15 +22,15 @@ LaVista is a C++20 library for desktop apps whose window content is a web page. 
 
 | Platform | Webview | Notes |
 | --- | --- | --- |
-| Windows | WebView2 (Edge's Chromium) | Needs the WebView2 runtime, which Windows 10 and 11 normally have |
+| Windows | WebView2 (Edge's Chromium) | x64. Needs the WebView2 runtime, which Windows 10 and 11 normally have. WebGPU is in the page |
 | macOS | WKWebView, through native Cocoa code | arm64. WebGPU works in the page |
-| Linux | WebKitGTK 6.0 on GTK 4 | |
+| Linux | WebKitGTK 6.0 on GTK 4 | x64. No WebGPU: WebKitGTK 2.52 has a WebGPU setting, but turning it on still gives the page no `navigator.gpu` |
 
-> LaVista was IASoft's webview platform for Axiom 1.0 and is being brought back here. So far it has been built and run on macOS only. Windows and Linux are next.
+> LaVista was IASoft's webview platform for Axiom 1.0 and is being brought back here. hello-lavista has been built and run on macOS arm64 (Homebrew LLVM), Windows 10 x64 (MSVC 14.52 and Clang 23) and Ubuntu 26.04 x64 (Clang 21). The Windows check ran in a VM without a GPU, so WebGPU drawing there is not yet tested on real hardware.
 
 ## Quick start
 
-You need CMake 3.28 or newer and Clang or MSVC. On macOS use Homebrew LLVM (`brew install llvm ninja`), because AppleClang can't build C++20 modules. On Linux you also need the GTK 4 and WebKitGTK 6.0 development packages (`libgtk-4-dev libwebkitgtk-6.0-dev` on Debian and Ubuntu).
+You need CMake 3.28 or newer and Clang or MSVC. On macOS use Homebrew LLVM (`brew install llvm ninja`), because AppleClang can't build C++20 modules. On Windows, Clang must be version 22 or newer for the VS 2026 standard library; the Clang that ships with Visual Studio is older, so install LLVM separately or use MSVC. On Linux you also need the GTK 4 and WebKitGTK 6.0 development packages (`libgtk-4-dev libwebkitgtk-6.0-dev` on Debian and Ubuntu).
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
