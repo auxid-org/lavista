@@ -1120,26 +1120,49 @@ namespace LaVista::_internal
           context, "lavista-bin",
           [](WebKitURISchemeRequest *request, gpointer) {
             Window_T *const window_state = linux_window_for_uri_request(request);
-            const char *path = webkit_uri_scheme_request_get_path(request);
-            if (window_state == nullptr || path == nullptr)
+            const char *const uri = webkit_uri_scheme_request_get_uri(request);
+            if (window_state == nullptr || uri == nullptr)
             {
               GError *error = g_error_new(G_FILE_ERROR, G_FILE_ERROR_NOENT, "Window or buffer not found");
               webkit_uri_scheme_request_finish_error(request, error);
               g_error_free(error);
               return;
             }
-            String id = path;
-            if (!id.empty() && id.data()[0] == '/')
+            // The page fetches `lavista-bin://<id>` (liblavista), which puts the id where the host
+            // goes and leaves the path empty, so read it from the whole URI: everything after the
+            // scheme, without slashes. `lavista-bin:///<id>` works the same way.
+            std::string_view rest(uri);
+            if (const auto colon = rest.find(':'); colon != std::string_view::npos)
             {
-              id.assign(id.substr(1));
+              rest.remove_prefix(colon + 1);
             }
+            while (!rest.empty() && rest.front() == '/')
+            {
+              rest.remove_prefix(1);
+            }
+            while (!rest.empty() && rest.back() == '/')
+            {
+              rest.remove_suffix(1);
+            }
+            const String id(std::string(rest).c_str());
             Vec<u8> *const buf = window_state->pending_binary_buffers.find(id);
             if (buf != nullptr)
             {
-              GInputStream *stream = g_memory_input_stream_new_from_data(buf->data(), buf->size(), nullptr);
-              webkit_uri_scheme_request_finish(request, stream, static_cast<gint64>(buf->size()),
-                                               "application/octet-stream");
+              // WebKit may read the stream after this callback returns, so the stream owns a copy
+              // of the bytes; the pending buffer can then be dropped straight away.
+              GBytes *const bytes = g_bytes_new(buf->data(), buf->size());
+              GInputStream *const stream = g_memory_input_stream_new_from_bytes(bytes);
+              WebKitURISchemeResponse *const response =
+                  webkit_uri_scheme_response_new(stream, static_cast<gint64>(g_bytes_get_size(bytes)));
+              webkit_uri_scheme_response_set_content_type(response, "application/octet-stream");
+              // The page's origin is lavista-app://, so this fetch is cross-origin.
+              SoupMessageHeaders *const headers = soup_message_headers_new(SOUP_MESSAGE_HEADERS_RESPONSE);
+              soup_message_headers_append(headers, "Access-Control-Allow-Origin", "*");
+              webkit_uri_scheme_response_set_http_headers(response, headers); // takes ownership
+              webkit_uri_scheme_request_finish_with_response(request, response);
+              g_object_unref(response);
               g_object_unref(stream);
+              g_bytes_unref(bytes);
               (void) window_state->pending_binary_buffers.erase(id);
             }
             else
@@ -1232,6 +1255,10 @@ namespace LaVista::_internal
     {
       webkit_security_manager_register_uri_scheme_as_secure(security_manager, SPA_APP_SCHEME);
       webkit_security_manager_register_uri_scheme_as_cors_enabled(security_manager, SPA_APP_SCHEME);
+      // post_binary_data's scheme: the secure lavista-app page fetches from it, which WebKit only
+      // allows if it is secure (no mixed content) and CORS-enabled too.
+      webkit_security_manager_register_uri_scheme_as_secure(security_manager, "lavista-bin");
+      webkit_security_manager_register_uri_scheme_as_cors_enabled(security_manager, "lavista-bin");
     }
 
     /* Native-app feel, mirroring the WebView2 settings on Windows (AreDefaultContextMenusEnabled
