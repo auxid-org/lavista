@@ -97,6 +97,8 @@ auto main() -> int
 
 The page is plain HTML, CSS and JavaScript, with no build step needed. LaVista serves the folder to the webview and draws a title bar with the window controls above it. [examples/hello-lavista](examples/hello-lavista) is this program with a small page.
 
+[examples/iavis-cube](examples/iavis-cube) runs [IAVis](https://github.com/auxid-org/IAVis)' WebGPU cube, built to WebAssembly, inside a LaVista window. The C++ host passes the page its starting settings (`--no-shadows`) and shows the frame rate the page reports in the window title. Run `examples/iavis-cube/build-iavis-web.sh` once, with emsdk 7.0.1 active, to build the IAVis files; without them the page says what is missing. It draws on macOS (WKWebView). WebView2 on Windows has WebGPU as well, but this has only been run in a VM without a GPU, where the page reports that there is no adapter. WebKitGTK on Linux has no WebGPU yet, and the page says so.
+
 ## What's in it
 
 **Windows.** Create, show, hide, move, resize, maximize, minimize and fullscreen windows, and read their placement. `bind_window_before_close` lets the app ask before a window closes. `get_displays` lists the monitors, and `WindowCreateOptions.display_index` picks one.

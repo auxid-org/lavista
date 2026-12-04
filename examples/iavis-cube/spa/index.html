@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>IAVis on LaVista</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f141f;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #e5e7eb;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+    #hud {
+      position: fixed;
+      left: 12px;
+      top: 12px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(15, 20, 30, 0.82);
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-line;
+      max-width: 34em;
+    }
+    #status:empty { display: none; }
+    button {
+      margin-top: 4px;
+      font: inherit;
+      color: inherit;
+      background: #273042;
+      border: 1px solid #3b4659;
+      border-radius: 6px;
+      padding: 2px 10px;
+      cursor: pointer;
+    }
+    button[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <!-- IAVis' cube sample draws into #canvas and writes its own progress and errors into #status. -->
+  <canvas id="canvas"></canvas>
+  <div id="hud"><span id="fps">IAVis 3D on WebGPU, inside LaVista</span>
+<span id="status">Starting…</span>
+<button id="shadows" hidden>Shadows: on</button></div>
+  <script type="module">
+    const status = document.getElementById("status");
+    const fps = document.getElementById("fps");
+    const shadowsButton = document.getElementById("shadows");
+    const fail = (text) => {
+      status.textContent = text;
+      throw new Error(text);
+    };
+
+    // WebGPU in the webview: WKWebView on macOS and WebView2 on Windows have it; WebKitGTK on Linux
+    // does not yet, and a machine without a usable GPU has no adapter.
+    if (!navigator.gpu) {
+      fail("This webview has no WebGPU (navigator.gpu is missing). WebKitGTK on Linux does not ship it yet.");
+    }
+    if (!(await navigator.gpu.requestAdapter())) {
+      fail("WebGPU is here but there is no GPU adapter (no GPU, or the GPU is blocked for WebGPU).");
+    }
+
+    let createCubeSample, helpers;
+    try {
+      createCubeSample = (await import("./iavis/iavis-webgpu-cube.mjs")).default;
+      helpers = await import("./iavis/iavis-canvas.js");
+    } catch {
+      fail("The IAVis web files are missing. Run examples/iavis-cube/build-iavis-web.sh, then build IAVisCube again.");
+    }
+
+    // C++ -> page: the host says which shadow setting to start with.
+    const settings = await window.cube_settings();
+    let shadows = settings.shadows;
+
+    const canvas = document.getElementById("canvas");
+    const mod = await helpers.loadWasmModule("cube-sample", createCubeSample, { canvas });
+    helpers.watchCanvasSize(canvas, (fbW, fbH) => mod._cube_resize(fbW, fbH));
+
+    const applyShadows = () => {
+      mod._cube_set_shadows(shadows ? 1 : 0);
+      shadowsButton.textContent = `Shadows: ${shadows ? "on" : "off"}`;
+    };
+    applyShadows();
+    shadowsButton.hidden = false;
+    shadowsButton.addEventListener("click", () => {
+      shadows = !shadows;
+      applyShadows();
+    });
+
+    // Page -> C++: the frame rate goes to the host about once a second, and the window title shows it.
+    let lastSent = 0;
+    helpers.startFrameLoop(() => {}, {
+      onStats: ({ fps: f }) => {
+        fps.textContent = `IAVis 3D on WebGPU, inside LaVista   ${f.toFixed(0)} fps`;
+        const now = performance.now();
+        if (now - lastSent > 1000) {
+          lastSent = now;
+          window.cube_fps(Math.round(f));
+        }
+      },
+    });
+  </script>
+</body>
+</html>

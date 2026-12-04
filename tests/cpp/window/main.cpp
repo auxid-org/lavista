@@ -236,6 +236,29 @@ namespace
       std::filesystem::remove(drop_file, ignored);
     }
 
+#if defined(_WIN32)
+    // 6b. Windows: LaVista injects the script that catches an OS file drop on the page and posts the
+    // files to the host. A page cannot make a file with a real path, so this drops one made in
+    // JavaScript and checks the page side: the script is there, cancels the drop and keeps it from the
+    // page's own listeners. (WebView2 refuses to post a file that is not on disk, so nothing reaches the
+    // host; a real drag carries real files.)
+    {
+      AU_TRY_DISCARD(LaVista::eval_window_script(
+          window, "let seen = false; const mine = () => { seen = true; };"
+                  "window.addEventListener('drop', mine);"
+                  "const dt = new DataTransfer(); dt.items.add(new File(['x'], 'made-in-js.txt'));"
+                  "const ev = new DragEvent('drop', {bubbles: true, cancelable: true, clientX: 10, clientY: 20,"
+                  " dataTransfer: dt});"
+                  "document.body.dispatchEvent(ev); window.removeEventListener('drop', mine);"
+                  "window.lv_test_report(JSON.stringify({stage: 'capture',"
+                  " installed: window.__lavistaDropCapture === true, cancelled: ev.defaultPrevented,"
+                  " pageSawIt: seen}));"));
+      h.wait_for_stage("capture", 10.0);
+      h.check(h.report_has("capture", "\"installed\":true,\"cancelled\":true,\"pageSawIt\":false"),
+              "the Windows drop capture is installed and takes file drops before the page", h.report("capture"));
+    }
+#endif
+
     // 7. Binary data, where the platform says it has it; elsewhere it must fail rather than drop bytes.
     {
       std::vector<u8> bytes(4096);

@@ -35,8 +35,6 @@ namespace LaVista::_internal
   auto load_spa_bundle_into_webview(Window window, webview_t w, const filesystem::Path &index_html,
                                     const filesystem::Path &bundle_dir_abs, const String &spa_query) -> Result<void>
   {
-    (void) window;
-    (void) index_html;
     // How the SPA origin (https://lavista.bundle.invalid/*) is served, in order:
     //   1. Embedded pack set  -> worker-aware WebResourceRequested from the pack.
     //   2. LAVISTA_WEBRESOURCE_INTERCEPT (dev) -> same handler, disk-backed.
@@ -69,6 +67,9 @@ namespace LaVista::_internal
     {
       vhost_url += (spa_query.c_str()[0] == '?') ? spa_query : (String("?") + spa_query);
     }
-    return webview_error_to_result(webview_navigate(w, vhost_url.c_str()), "webview_navigate(spa bundle)");
+    // Navigated later, from the app's event loop (see Window_T::pending_spa_url), so that
+    // functions the app binds after create_window returns exist before the page runs.
+    window_ptr(window)->pending_spa_url = std::move(vhost_url);
+    return {};
   }
 } // namespace LaVista::_internal

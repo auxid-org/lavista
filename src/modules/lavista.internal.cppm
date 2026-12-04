@@ -141,6 +141,12 @@ export namespace LaVista
     // scheme (Linux/WebKitGTK: the lavista-app scheme handler reads this to serve
     // files). Set by load_spa_bundle_into_webview before navigating.
     filesystem::Path spa_bundle_dir{};
+    // Windows only: the SPA entry URL, navigated on the first update_window or
+    // wait_for_events rather than inside create_window. WebView2 pumps messages while
+    // create_window builds its controllers, so navigating there let the page run its
+    // first scripts before the app had bound any functions. macOS and Linux already
+    // load the page from the event loop, so they never set this.
+    String pending_spa_url{};
   };
 
   [[nodiscard]] inline auto window_ptr(Window handle) noexcept -> Window_T *
@@ -433,7 +439,7 @@ export namespace LaVista
     // `text/uri-list`, and no single effectAllowed serves both the desktop (which picks MOVE
     // on a same-filesystem drop) and in-app drops -- so the SPA must hand the OS a URI that is
     // NOT the workspace file. This op COPIES each named path into a per-drag temp directory
-    // (`<base>/axiom-dragout-<nonce>/<i>/<basename>`, built in an `<i>.tmp` sibling then renamed
+    // (`<base>/lavista-dragout-<nonce>/<i>/<basename>`, built in an `<i>.tmp` sibling then renamed
     // so the URI target only appears complete) and the SPA points `text/uri-list` there; a
     // desktop MOVE then relocates only the disposable copy. Copy, not hardlink: Axiom saves
     // in place (truncate, same inode), so a hardlink would be silently rewritten by a later
@@ -450,7 +456,7 @@ export namespace LaVista
     auto platform_stage_file_drag(Window window, StringView paths_utf8) -> Result<String>;
 
     // Return the base directory under which platform_stage_file_drag stages per-drag temp
-    // copies (`<base>/axiom-dragout-<nonce>/...`), and sweep any stale `axiom-dragout-*` left
+    // copies (`<base>/lavista-dragout-<nonce>/...`), and sweep any stale `lavista-dragout-*` left
     // by a previous session while here (age-based reaper -- the temp entries must outlive an
     // async, possibly out-of-process receiver, so they are never deleted on dragend). The SPA
     // queries this ONCE at startup through the `LaVista_DragStageBaseDir` binding and caches

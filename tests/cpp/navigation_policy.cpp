@@ -43,11 +43,11 @@ namespace
       add_test("decide_linux_origin", [this] { return decide_linux_origin(); });
       add_test("decide_macos_origin", [this] { return decide_macos_origin(); });
       add_test("decide_file_drops_and_titlebar", [this] { return decide_file_drops_and_titlebar(); });
-      add_test("decide_backend_asset_uris", [this] { return decide_backend_asset_uris(); });
+      add_test("decide_loopback_is_external", [this] { return decide_loopback_is_external(); });
       add_test("decide_about_empty_and_unknown", [this] { return decide_about_empty_and_unknown(); });
       add_test("predicates_direct", [this] { return predicates_direct(); });
       add_test("upper_and_mixed_case_schemes", [this] { return upper_and_mixed_case_schemes(); });
-      add_test("backend_asset_authority_lookalikes", [this] { return backend_asset_authority_lookalikes(); });
+      add_test("macos_origin_lookalikes", [this] { return macos_origin_lookalikes(); });
     }
 
     auto check_verdict(const np::Context &ctx, np::NavKind kind, std::string_view url, np::Verdict expected,
@@ -303,42 +303,20 @@ namespace
                            "file:// regular file drop");
     }
 
-    auto decide_backend_asset_uris() -> bool
+    auto decide_loopback_is_external() -> bool
     {
+      // LaVista has no loopback routes of its own on Windows or Linux: a loopback URL that is not the
+      // SPA's origin is a web page like any other and leaves for the OS browser. (Axiom's old
+      // /_axiom_webview/ and /_axiom_file/ routes used to stay in the window; they are gone.)
       const np::Context ctx{"lavista-app://"};
-
-      // Valid loopback asset URIs stay in-place regardless of platform SPA prefix
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:50001/_axiom_webview/index.html",
-                         np::Verdict::AllowInPlace, "127.0.0.1 _axiom_webview"))
-        return false;
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "http://localhost:50001/_axiom_file/img/logo.png",
-                         np::Verdict::AllowInPlace, "localhost _axiom_file"))
-        return false;
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "https://127.0.0.1:8443/_axiom_webview/render.js",
-                         np::Verdict::AllowInPlace, "https 127.0.0.1 _axiom_webview"))
-        return false;
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "https://localhost:8443/_axiom_file/a.pdf",
-                         np::Verdict::AllowInPlace, "https localhost _axiom_file"))
-        return false;
-
-      // Look-alikes that must NOT match backend asset URIs (must leave to OS browser)
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "http://example.com/_axiom_webview/index.html",
-                         np::Verdict::OpenOsBrowser, "other host with _axiom_webview path"))
-        return false;
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "http://192.168.1.10:8080/_axiom_file/a.png",
-                         np::Verdict::OpenOsBrowser, "non-loopback IP with _axiom_file path"))
-        return false;
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:50001/other/index.html",
-                         np::Verdict::OpenOsBrowser, "loopback with non-reserved path"))
-        return false;
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "http://localhost:50001/_axiom_webview_other/index.html",
-                         np::Verdict::OpenOsBrowser, "loopback with prefix-confused path 1"))
-        return false;
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:50001/_axiom_file2/a.png",
-                         np::Verdict::OpenOsBrowser, "loopback with prefix-confused path 2"))
-        return false;
-      return check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:50001/_axiom_webview",
-                           np::Verdict::OpenOsBrowser, "loopback missing trailing slash on reserved prefix");
+      return check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:50001/_axiom_webview/index.html",
+                           np::Verdict::OpenOsBrowser, "old Axiom webview route") &&
+             check_verdict(ctx, np::NavKind::TopLevel, "http://localhost:50001/_axiom_file/img/logo.png",
+                           np::Verdict::OpenOsBrowser, "old Axiom file route") &&
+             check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:8080/index.html", np::Verdict::OpenOsBrowser,
+                           "any loopback page") &&
+             check_verdict(ctx, np::NavKind::NewWindow, "http://localhost:3000/", np::Verdict::OpenOsBrowser,
+                           "loopback page in a new window");
     }
 
     auto decide_about_empty_and_unknown() -> bool
@@ -380,15 +358,7 @@ namespace
              check(np::is_titlebar_temp_file("file:///tmp/lavista-html-1.html"), "is_titlebar_temp_file valid") &&
              check_not(np::is_titlebar_temp_file("file:///tmp/a.html"), "is_titlebar_temp_file rejects other") &&
              check_not(np::is_titlebar_temp_file("https://x/lavista-html-1.html"),
-                       "is_titlebar_temp_file rejects https") &&
-             check(np::is_backend_asset_uri("http://127.0.0.1:1234/_axiom_webview/x"),
-                   "is_backend_asset_uri valid 127.0.0.1") &&
-             check(np::is_backend_asset_uri("http://localhost:1234/_axiom_file/x"),
-                   "is_backend_asset_uri valid localhost") &&
-             check_not(np::is_backend_asset_uri("http://example.com/_axiom_webview/x"),
-                       "is_backend_asset_uri rejects other host") &&
-             check_not(np::is_backend_asset_uri("http://127.0.0.1:1234/other/x"),
-                       "is_backend_asset_uri rejects other path");
+                       "is_titlebar_temp_file rejects https");
     }
 
     auto upper_and_mixed_case_schemes() -> bool
@@ -417,24 +387,22 @@ namespace
                            np::Verdict::AllowInPlace, "uppercase LAVISTA-APP:// linux SPA origin");
     }
 
-    auto backend_asset_authority_lookalikes() -> bool
+    auto macos_origin_lookalikes() -> bool
     {
-      // Per navigation_policy.hpp, only loopback 127.0.0.1/localhost may match;
-      // userinfo or domain suffixes sharing the prefix must NOT match.
-      return check_not(np::is_backend_asset_uri("http://127.0.0.1:8080@evil.com/_axiom_webview/a.png"),
-                       "userinfo @evil.com must not match loopback asset URI") &&
-             check_not(np::is_backend_asset_uri("http://localhost:8080.evil.com/_axiom_file/a.png"),
-                       "localhost:8080.evil.com suffix must not match loopback asset URI") &&
-             check_not(np::is_backend_asset_uri("http://127.0.0.1:/_axiom_webview/a.png"),
-                       "an empty port must not match") &&
-             check_not(np::is_backend_asset_uri("http://127.0.0.1:123456/_axiom_webview/a.png"),
-                       "a six-digit port must not match") &&
-             check_not(np::is_backend_asset_uri("http://127.0.0.1:8080?/_axiom_webview/a.png"),
-                       "the asset path must come straight after the authority, not in the query") &&
-             check(np::is_backend_asset_uri("HTTP://LOCALHOST:8080/_axiom_file/a.png"),
-                   "scheme and host match case-insensitively") &&
-             check(np::is_backend_asset_uri("http://127.0.0.1:65535/_axiom_webview/a.png"),
-                   "a real loopback asset URI still matches");
+      // macOS serves the SPA from http://127.0.0.1:<port>. Only that exact origin stays in the
+      // window: another port that starts with the same digits, a user name in front of another
+      // host, or a longer host are all somewhere else.
+      const np::Context ctx{"http://127.0.0.1:5000"};
+      return check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:5000/index.html", np::Verdict::AllowInPlace,
+                           "the SPA origin itself") &&
+             check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:5000?x=1", np::Verdict::AllowInPlace,
+                           "the SPA origin with a query") &&
+             check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:50001/index.html", np::Verdict::OpenOsBrowser,
+                           "a longer port with the same leading digits") &&
+             check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:5000@evil.com/", np::Verdict::OpenOsBrowser,
+                           "user name in front of another host") &&
+             check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:5000.evil.com/", np::Verdict::OpenOsBrowser,
+                           "a longer host");
     }
   };
 

@@ -1943,7 +1943,7 @@ namespace LaVista
 
       // Drag-out temp base directory (contract Phase 4a). The SPA queries this ONCE at startup
       // and caches it, so during a later dragstart it can synchronously name the same file://
-      // URIs that `LaVista_StageFileDrag` will populate under `<base>/axiom-dragout-<nonce>/...`
+      // URIs that `LaVista_StageFileDrag` will populate under `<base>/lavista-dragout-<nonce>/...`
       // (there is no synchronous JS->host bridge on WebKitGTK to return them at drag time).
       // Resolves to the base path on linux (and reaps stale temp dirs from prior sessions while
       // there) and to an empty string on win64/mac, which have no SPA-visible temp lane.
@@ -2205,12 +2205,31 @@ namespace LaVista
     return {};
   }
 
+  // Starts the SPA load that create_window left for the event loop (Windows only; see
+  // Window_T::pending_spa_url). A failed navigate is logged: the window stays up, blank.
+  static auto navigate_pending_spa(Window window) -> void
+  {
+    auto *const state = window_ptr(window);
+    if (state->pending_spa_url.empty())
+    {
+      return;
+    }
+    const String url = std::move(state->pending_spa_url);
+    state->pending_spa_url = String();
+    if (webview_navigate(state->webview, url.c_str()) != WEBVIEW_ERROR_OK)
+    {
+      au::auxid::get_thread_logger().error("webview_navigate(spa bundle) failed");
+    }
+  }
+
   auto update_window(Window window) -> bool
   {
     if (window == nullptr || !window_ptr(window)->running || window_ptr(window)->webview == nullptr)
     {
       return false;
     }
+
+    navigate_pending_spa(window);
 
     if (!_internal::platform_pump_events(window))
     {
@@ -2267,6 +2286,7 @@ namespace LaVista
     {
       return;
     }
+    navigate_pending_spa(window);
     _internal::platform_wait_events(window, timeout_ms);
   }
 
