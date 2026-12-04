@@ -79,15 +79,6 @@ namespace LaVista::nav_policy
 
   // --- Predicates the decision is built from (exposed for reuse + unit/gate assertions) ---
 
-  // The workbench's OWN asset routes, served over loopback HTTP by the desktop backend:
-  // 127.0.0.1/localhost (any port) with a path under /_axiom_webview/ or /_axiom_file/.
-  // A VS Code webview (image/media preview, notebook renderers, webview-backed extension
-  // UIs) loads its document from one of these; they must stay in-app. Matched on loopback
-  // host PLUS the backend's reserved path prefixes -- a host check alone would allow every
-  // local service, a path check alone would let any origin serve a look-alike URL. This is
-  // the class of bug LaVista 0c55397 fixed (opening a PNG opened the OS browser on linux).
-  auto is_backend_asset_uri(std::string_view url) -> bool;
-
   // The host-drawn title bar's own generated document: a file:// page named
   // /<tmp>/lavista-html-<tick>.html by load_inline_html_into_webview. The ONLY file://
   // navigation that is allowed -- every other file:// (e.g. a dropped file) is refused.

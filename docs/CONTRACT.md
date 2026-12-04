@@ -34,7 +34,7 @@ no-op or a loud failure today returns `false`.
 
 | Capability | win64 | macos | linux | Why (one line) |
 |------------|:-----:|:-----:|:-----:|----------------|
-| `FileDragOut`         | ✅ | ✅ | ✅ | win: staged `CF_HDROP` + OLE drag source · mac: staged `NSPasteboard` file URLs (folders + multi-select) · linux: Phase 4a temp-copy lane — `stage_file_drag` copies each path into `<base>/axiom-dragout-<nonce>/<i>/<basename>` and the SPA points `text/uri-list` there (a MOVE relocates only the disposable copy) |
+| `FileDragOut`         | ✅ | ✅ | ✅ | win: staged `CF_HDROP` + OLE drag source · mac: staged `NSPasteboard` file URLs (folders + multi-select) · linux: Phase 4a temp-copy lane — `stage_file_drag` copies each path into `<base>/lavista-dragout-<nonce>/<i>/<basename>` and the SPA points `text/uri-list` there (a MOVE relocates only the disposable copy) |
 | `BinaryPostTransport` | ✅ | ❌ | ✅ | win: WebView2 shared buffer · linux: `lavista-bin` URI scheme · mac: `WKWebViewConfiguration` immutable post-creation → fails loudly (Phase 4b decision) |
 | `PerWindowFrameTheme` | ✅ | ✅ | ❌ | win: `DWMWA_USE_IMMERSIVE_DARK_MODE` + `DWMWA_BORDER_COLOR` · mac: `NSWindow.appearance` (per-window) · linux: GTK offers only an app-wide dark preference, no per-window border |
 | `OsColorSchemeEvents` | ✅ | ✅ | ✅ | All three raise `ColorSchemeChanged` AND answer the portable `query_color_scheme()` from the same OS source (win: theme registry + `WM_SETTINGCHANGE`; mac: `NSApp.effectiveAppearance` + accessibility options; linux: the `org.freedesktop.appearance` settings portal, GtkSettings fallback). linux degrades to "never raised" where no portal/session bus is reachable — the same honest degradation `OsResumeEvents` takes off the system bus (Phase 3b, both halves landed) |
@@ -265,7 +265,7 @@ External drop **IN** (capture + resolve tail), `platform_stage_file_drag`,
     through `text/uri-list`, and no single `effectAllowed` serves both a same-filesystem desktop
     drop (which picks MOVE and would relocate the user's file) and in-app drops. So the op hands
     the OS a URI that is **not** the workspace file: it COPIES each named path into
-    `<base>/axiom-dragout-<nonce>/<i>/<basename>` (built in an `<i>.tmp` sibling then renamed, so
+    `<base>/lavista-dragout-<nonce>/<i>/<basename>` (built in an `<i>.tmp` sibling then renamed, so
     the URI target only ever appears complete) and RETURNS those staged absolute paths; the SPA
     names the same `file:` URIs synchronously (the nonce is SPA-supplied — there is no synchronous
     JS→host bridge on WebKitGTK to return them at drag time) and sets them on `text/uri-list` with
@@ -276,7 +276,7 @@ External drop **IN** (capture + resolve tail), `platform_stage_file_drag`,
       also uniform for same-fs, cross-fs, and directories (which cannot be hardlinked at all). The
       cost is bytes and time; correct-but-slightly-slower is the deliberate trade.
     * **Lifecycle is a reaper, never delete-on-dragend.** The temp entry must outlive an async,
-      possibly out-of-process receiver, so `axiom-dragout-*` dirs older than 1h are swept at
+      possibly out-of-process receiver, so `lavista-dragout-*` dirs older than 1h are swept at
       startup (via `drag_stage_dir`) and before each stage — never on dragend.
     * **The copy-vs-drop timing (Fable review, 2026-08-23).** The SPA names the `file:` URIs
       synchronously at `dragstart` while the host copy is fired best-effort and not awaited — so in
@@ -435,10 +435,8 @@ There is now a single navigation-policy decision, `nav_policy::decide` in
 **Policy content** (the union of the three platforms' previously-correct behaviour):
 
 * **TopLevel:** the SPA's own origin → `AllowInPlace`; `about:` → `AllowInPlace`; the host
-  title bar's own temp `file://` document (`lavista-html-*.html`) → `AllowInPlace`; the
-  backend's loopback asset routes (127.0.0.1/localhost, path under `/_axiom_webview/` or
-  `/_axiom_file/`, any port) → `AllowInPlace` (the media-preview class, LaVista 0c55397);
-  external `http(s)`/`mailto` → `OpenOsBrowser`; a dropped `file://` or any other scheme →
+  title bar's own temp `file://` document (`lavista-html-*.html`) → `AllowInPlace`;
+  external `http(s)`/`mailto` (loopback included) → `OpenOsBrowser`; a dropped `file://` or any other scheme →
   `Deny`.
 * **NewWindow:** empty / `about:blank` → `OpenNativePopup`; external `http(s)`/`mailto` →
   `OpenOsBrowser`; anything else → `DispatchOpenUri`.
@@ -501,7 +499,7 @@ violation: it tells the caller the work happened. The two honest forms are:
 
 **Recorded violator (now resolved by Phase 4a).** The plan named linux `platform_stage_file_drag`
 as returning `{}` while staging nothing. It was then corrected to `fail(...)` loudly, and is now a
-REAL lane: it copies each named path into `<base>/axiom-dragout-<nonce>/<i>/<basename>` and returns
+REAL lane: it copies each named path into `<base>/lavista-dragout-<nonce>/<i>/<basename>` and returns
 the staged paths (`window_platform_linux.cpp`), so `supports(FileDragOut) == true` on linux is
 honest — a supported op that genuinely stages. When it cannot stage (nothing existed, or every copy
 failed) it still `fail`s loudly rather than claiming a phantom success; the contract gate drives

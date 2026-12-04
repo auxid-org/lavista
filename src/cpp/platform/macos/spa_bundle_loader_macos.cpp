@@ -49,16 +49,19 @@ namespace
     /* Where the SPA server's port is remembered between launches.
    *
    * Beside the app's own data rather than in a temp dir: it has to outlive a reboot for
-   * the origin -- and therefore everything in localStorage -- to survive one.
+   * the origin -- and therefore everything in localStorage -- to survive one. One folder per
+   * app, named after its executable, so two LaVista apps never share a port (and with it an
+   * origin, and each other's localStorage).
    */
   static auto spa_port_record_path() -> std::string
   {
     const char *const home = std::getenv("HOME");
-    if (home == nullptr || *home == '\0')
+    const char *const app = getprogname();
+    if (home == nullptr || *home == '\0' || app == nullptr || *app == '\0')
     {
       return std::string();
     }
-    return std::string(home) + "/Library/Application Support/Axiom/spa-port";
+    return std::string(home) + "/Library/Application Support/" + app + "/lavista-spa-port";
   }
 
   static auto remembered_spa_port() -> std::uint16_t

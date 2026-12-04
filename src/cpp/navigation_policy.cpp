@@ -58,30 +58,6 @@ namespace LaVista::nav_policy
       return a.size() == b.size() && starts_with_ci(a, b);
     }
 
-    // Is `authority` exactly "<host>:<port>", with a port of 1-5 digits and nothing else? Anything
-    // more is a different host: "127.0.0.1:80@evil.com" is evil.com with a user name, and
-    // "localhost:80.evil.com" is not a port at all.
-    auto is_loopback_authority(std::string_view authority, std::string_view host) -> bool
-    {
-      if (!starts_with_ci(authority, host) || authority.size() <= host.size() || authority[host.size()] != ':')
-      {
-        return false;
-      }
-      const std::string_view port = authority.substr(host.size() + 1);
-      if (port.empty() || port.size() > 5)
-      {
-        return false;
-      }
-      for (const char c : port)
-      {
-        if (c < '0' || c > '9')
-        {
-          return false;
-        }
-      }
-      return true;
-    }
-
     // Does `url`'s origin match the SPA's own?
     //
     // For a scheme-style prefix that ends in '/' (linux "lavista-app://") this is a plain
@@ -107,55 +83,11 @@ namespace LaVista::nav_policy
       const char c = url[prefix.size()];
       return c == '/' || c == '?' || c == '#';
     }
-
-    // The length of an http(s) URL's "scheme://" part, or 0 for anything else.
-    auto http_scheme_length(std::string_view url) -> std::size_t
-    {
-      if (starts_with_ci(url, "http://"))
-      {
-        return 7;
-      }
-      if (starts_with_ci(url, "https://"))
-      {
-        return 8;
-      }
-      return 0;
-    }
-
-    // The authority ([userinfo@]host[:port]) of an http(s) URL, or empty for anything else. It ends
-    // at the first '/', '?' or '#' (RFC 3986 3.2).
-    auto http_authority(std::string_view url) -> std::string_view
-    {
-      const std::size_t scheme_length = http_scheme_length(url);
-      if (scheme_length == 0)
-      {
-        return {};
-      }
-      const std::string_view rest = url.substr(scheme_length);
-      const auto end = rest.find_first_of("/?#");
-      return end == std::string_view::npos ? rest : rest.substr(0, end);
-    }
   } // namespace
 
   auto is_external_web(std::string_view url) -> bool
   {
     return starts_with_ci(url, "http://") || starts_with_ci(url, "https://") || starts_with_ci(url, "mailto:");
-  }
-
-  auto is_backend_asset_uri(std::string_view url) -> bool
-  {
-    const std::string_view authority = http_authority(url);
-    if (authority.empty())
-    {
-      return false;
-    }
-    if (!is_loopback_authority(authority, "127.0.0.1") && !is_loopback_authority(authority, "localhost"))
-    {
-      return false;
-    }
-    // The path begins right after the authority in the original URL.
-    const std::string_view path = url.substr(http_scheme_length(url) + authority.size());
-    return starts_with(path, "/_axiom_webview/") || starts_with(path, "/_axiom_file/");
   }
 
   auto is_titlebar_temp_file(std::string_view url) -> bool
@@ -208,10 +140,6 @@ namespace LaVista::nav_policy
     if (is_titlebar_temp_file(url))
     {
       return Verdict::AllowInPlace; // the host title bar's own generated file:// document
-    }
-    if (is_backend_asset_uri(url))
-    {
-      return Verdict::AllowInPlace; // media preview / webview routes over loopback (0c55397)
     }
     if (is_external_web(url))
     {

@@ -2630,7 +2630,7 @@ namespace LaVista::_internal
     // be async and out of our process, so the entry must outlive the whole gesture -- yet
     // bounded so /tmp does not accrete across sessions.
     constexpr auto kDragStageMaxAge = std::chrono::hours(1);
-    constexpr const char *kDragStagePrefix = "axiom-dragout-";
+    constexpr const char *kDragStagePrefix = "lavista-dragout-";
 
     // Base directory for per-drag staging: $XDG_RUNTIME_DIR when usable (user-private, on
     // tmpfs), else /tmp. Never the workspace filesystem -- the whole point is a path that is
@@ -2694,7 +2694,7 @@ namespace LaVista::_internal
   /* Payload: `nonce\n<abs path>\n<abs path>...`. The nonce is the SPA-supplied per-drag
    * directory key: the SPA names the same file:// URIs synchronously in dragstart (there is
    * no synchronous JS->host bridge on WebKitGTK to return them), then fires this to populate
-   * `<base>/axiom-dragout-<nonce>/<i>/<basename>` before the human completes the drop. Each
+   * `<base>/lavista-dragout-<nonce>/<i>/<basename>` before the human completes the drop. Each
    * item is built in an `<i>.tmp` sibling and renamed to `<i>` so the URI target only ever
    * appears complete. Returns the staged absolute paths (newline-separated) -- the source of
    * truth the contract gate stats. */
