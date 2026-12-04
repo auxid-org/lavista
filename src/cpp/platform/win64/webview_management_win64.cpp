@@ -1589,6 +1589,8 @@ namespace LaVista::_internal
   // dropped File objects to the host, which reads their real paths (ExternalFileDropCapture above).
   // Only drags carrying files from outside count; drags within the page are left alone. dragover
   // has to be cancelled too, or WebView2 never fires drop and instead opens the file in the view.
+  // WebView2 refuses File objects that are not on disk (a page can build one and fake a drop); those
+  // are swallowed, as there is nothing for the host to resolve.
   static constexpr const char *EXTERNAL_DROP_CAPTURE_JS =
       "(()=>{const v=window.chrome&&window.chrome.webview;"
       "if(!v||typeof v.postMessageWithAdditionalObjects!=='function'||window.__lavistaDropCapture)return;"
@@ -1597,8 +1599,8 @@ namespace LaVista::_internal
       "window.addEventListener('dragover',(e)=>{if(files(e))e.preventDefault();},true);"
       "window.addEventListener('drop',(e)=>{if(!files(e))return;e.preventDefault();e.stopPropagation();"
       "const list=Array.from(e.dataTransfer.files||[]);if(!list.length)return;"
-      "v.postMessageWithAdditionalObjects(JSON.stringify({type:'lavista.externalDrop',"
-      "x:Math.max(0,Math.round(e.clientX)),y:Math.max(0,Math.round(e.clientY))}),list);},true);})();";
+      "try{v.postMessageWithAdditionalObjects(JSON.stringify({type:'lavista.externalDrop',"
+      "x:Math.max(0,Math.round(e.clientX)),y:Math.max(0,Math.round(e.clientY))}),list);}catch(_){}},true);})();";
 
   auto apply_webview2_native_app_settings(webview_t w) -> void
   {
