@@ -1,13 +1,5 @@
 include(FetchContent)
 
-FetchContent_Declare(
-  STB_CMake
-  GIT_REPOSITORY https://github.com/I-A-S/stb-cmake
-  GIT_TAG main
-  SYSTEM
-)
-FetchContent_MakeAvailable(STB_CMake)
-
 if(WIN32 OR APPLE)
   # The original Native File Dialog Windows backend builds filter specifications
   # in fixed 256-byte stack buffers. Use the maintained extended implementation,

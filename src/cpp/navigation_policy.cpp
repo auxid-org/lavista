@@ -30,6 +30,58 @@ namespace LaVista::nav_policy
       return s.size() >= prefix.size() && s.compare(0, prefix.size(), prefix) == 0;
     }
 
+    auto ascii_lower(char c) -> char
+    {
+      return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+
+    // Schemes and hosts are case-insensitive (RFC 3986 3.1, 3.2.2), so "HTTPS://" is "https://".
+    // Engines usually lowercase them before a navigation reaches us; this does not rely on it.
+    auto starts_with_ci(std::string_view s, std::string_view prefix) -> bool
+    {
+      if (s.size() < prefix.size())
+      {
+        return false;
+      }
+      for (std::size_t i = 0; i < prefix.size(); ++i)
+      {
+        if (ascii_lower(s[i]) != ascii_lower(prefix[i]))
+        {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    auto equals_ci(std::string_view a, std::string_view b) -> bool
+    {
+      return a.size() == b.size() && starts_with_ci(a, b);
+    }
+
+    // Is `authority` exactly "<host>:<port>", with a port of 1-5 digits and nothing else? Anything
+    // more is a different host: "127.0.0.1:80@evil.com" is evil.com with a user name, and
+    // "localhost:80.evil.com" is not a port at all.
+    auto is_loopback_authority(std::string_view authority, std::string_view host) -> bool
+    {
+      if (!starts_with_ci(authority, host) || authority.size() <= host.size() || authority[host.size()] != ':')
+      {
+        return false;
+      }
+      const std::string_view port = authority.substr(host.size() + 1);
+      if (port.empty() || port.size() > 5)
+      {
+        return false;
+      }
+      for (const char c : port)
+      {
+        if (c < '0' || c > '9')
+        {
+          return false;
+        }
+      }
+      return true;
+    }
+
     // Does `url`'s origin match the SPA's own?
     //
     // For a scheme-style prefix that ends in '/' (linux "lavista-app://") this is a plain
@@ -40,7 +92,7 @@ namespace LaVista::nav_policy
     // look-alike host like "https://lavista.bundle.invalid.evil.com/" does NOT match.
     auto matches_spa_origin(std::string_view url, std::string_view prefix) -> bool
     {
-      if (prefix.empty() || !starts_with(url, prefix))
+      if (prefix.empty() || !starts_with_ci(url, prefix))
       {
         return false;
       }
@@ -56,30 +108,38 @@ namespace LaVista::nav_policy
       return c == '/' || c == '?' || c == '#';
     }
 
-    // The authority (host[:port]) of an http(s) URL, or empty for anything else.
+    // The length of an http(s) URL's "scheme://" part, or 0 for anything else.
+    auto http_scheme_length(std::string_view url) -> std::size_t
+    {
+      if (starts_with_ci(url, "http://"))
+      {
+        return 7;
+      }
+      if (starts_with_ci(url, "https://"))
+      {
+        return 8;
+      }
+      return 0;
+    }
+
+    // The authority ([userinfo@]host[:port]) of an http(s) URL, or empty for anything else. It ends
+    // at the first '/', '?' or '#' (RFC 3986 3.2).
     auto http_authority(std::string_view url) -> std::string_view
     {
-      std::string_view rest;
-      if (starts_with(url, "http://"))
-      {
-        rest = url.substr(7);
-      }
-      else if (starts_with(url, "https://"))
-      {
-        rest = url.substr(8);
-      }
-      else
+      const std::size_t scheme_length = http_scheme_length(url);
+      if (scheme_length == 0)
       {
         return {};
       }
-      const auto slash = rest.find('/');
-      return slash == std::string_view::npos ? rest : rest.substr(0, slash);
+      const std::string_view rest = url.substr(scheme_length);
+      const auto end = rest.find_first_of("/?#");
+      return end == std::string_view::npos ? rest : rest.substr(0, end);
     }
   } // namespace
 
   auto is_external_web(std::string_view url) -> bool
   {
-    return starts_with(url, "http://") || starts_with(url, "https://") || starts_with(url, "mailto:");
+    return starts_with_ci(url, "http://") || starts_with_ci(url, "https://") || starts_with_ci(url, "mailto:");
   }
 
   auto is_backend_asset_uri(std::string_view url) -> bool
@@ -89,26 +149,18 @@ namespace LaVista::nav_policy
     {
       return false;
     }
-    if (!starts_with(authority, "127.0.0.1:") && !starts_with(authority, "localhost:"))
+    if (!is_loopback_authority(authority, "127.0.0.1") && !is_loopback_authority(authority, "localhost"))
     {
       return false;
     }
     // The path begins right after the authority in the original URL.
-    std::string_view path;
-    if (starts_with(url, "http://"))
-    {
-      path = url.substr(7 + authority.size());
-    }
-    else
-    {
-      path = url.substr(8 + authority.size());
-    }
+    const std::string_view path = url.substr(http_scheme_length(url) + authority.size());
     return starts_with(path, "/_axiom_webview/") || starts_with(path, "/_axiom_file/");
   }
 
   auto is_titlebar_temp_file(std::string_view url) -> bool
   {
-    if (!starts_with(url, "file://"))
+    if (!starts_with_ci(url, "file://"))
     {
       return false;
     }
@@ -129,7 +181,7 @@ namespace LaVista::nav_policy
       // window.open / target=_blank. A blank open is the workbench's auxiliary
       // (floating-editor / process-explorer / issue-reporter) window; external links go
       // to the OS; anything else is a document the workbench opener should handle.
-      if (url.empty() || url == "about:blank")
+      if (url.empty() || equals_ci(url, "about:blank"))
       {
         return Verdict::OpenNativePopup;
       }
@@ -149,7 +201,7 @@ namespace LaVista::nav_policy
     {
       return Verdict::AllowInPlace;
     }
-    if (starts_with(url, "about:"))
+    if (starts_with_ci(url, "about:"))
     {
       return Verdict::AllowInPlace; // blank / initial document states
     }
