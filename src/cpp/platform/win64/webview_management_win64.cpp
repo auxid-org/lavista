@@ -1489,7 +1489,7 @@ namespace LaVista::_internal
       {
         LPWSTR msg = nullptr;
         if (FAILED(args->TryGetWebMessageAsString(&msg)) || msg == nullptr) { return S_OK; }
-        const bool ours = wcsstr(msg, L"axiom.externalDrop") != nullptr;
+        const bool ours = wcsstr(msg, L"lavista.externalDrop") != nullptr;
         if (!ours)
         {
           ::CoTaskMemFree(msg);
@@ -1585,6 +1585,21 @@ namespace LaVista::_internal
     return payload;
   }
 
+  // Catches an OS file drop on the page (capture phase, so before any page handler) and posts the
+  // dropped File objects to the host, which reads their real paths (ExternalFileDropCapture above).
+  // Only drags carrying files from outside count; drags within the page are left alone. dragover
+  // has to be cancelled too, or WebView2 never fires drop and instead opens the file in the view.
+  static constexpr const char *EXTERNAL_DROP_CAPTURE_JS =
+      "(()=>{const v=window.chrome&&window.chrome.webview;"
+      "if(!v||typeof v.postMessageWithAdditionalObjects!=='function'||window.__lavistaDropCapture)return;"
+      "window.__lavistaDropCapture=true;"
+      "const files=(e)=>!!e.dataTransfer&&Array.prototype.indexOf.call(e.dataTransfer.types||[],'Files')>=0;"
+      "window.addEventListener('dragover',(e)=>{if(files(e))e.preventDefault();},true);"
+      "window.addEventListener('drop',(e)=>{if(!files(e))return;e.preventDefault();e.stopPropagation();"
+      "const list=Array.from(e.dataTransfer.files||[]);if(!list.length)return;"
+      "v.postMessageWithAdditionalObjects(JSON.stringify({type:'lavista.externalDrop',"
+      "x:Math.max(0,Math.round(e.clientX)),y:Math.max(0,Math.round(e.clientY))}),list);},true);})();";
+
   auto apply_webview2_native_app_settings(webview_t w) -> void
   {
     if (w == nullptr)
@@ -1621,6 +1636,9 @@ namespace LaVista::_internal
 
     install_external_file_drop_capture(w, core); // S4 3B: external file drop via WebMessage paths
     core->Release();
+    // The page half of the capture: every document gets it, so an app's page needs no code of its
+    // own for OS file drops to arrive as lavista-external-drop, the same as on macOS and Linux.
+    (void) webview_init(w, EXTERNAL_DROP_CAPTURE_JS);
   }
 
   // ---- D2 renderer/webview death detection (WebView2 ProcessFailed) -----------------------------
