@@ -40,14 +40,11 @@
       }
     });
 
-    // Page -> C++ function call with a reply. On Windows the page loads and runs this script
-    // before create_window returns, so before the app has bound anything; macOS and Linux load it
-    // later, from the event loop. Wait for the bindings so the test means the same everywhere.
-    const bound = () => typeof window.lv_test_report === 'function' && typeof window.lv_test_add === 'function';
+    // Page -> C++ function call with a reply, straight away. The app binds lv_test_add and
+    // lv_test_report after create_window returns, so this checks that the page never runs
+    // before the app's bindings exist (on Windows it used to: WebView2 loaded the page inside
+    // create_window). If they are missing, nothing reports and the test fails.
     (async () => {
-      for (let waited = 0; !bound() && waited < 10000; waited += 10) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
       try {
         const sum = await window.lv_test_add(2, 3);
         report('call', { sum });
