@@ -46,9 +46,9 @@ export namespace LaVista
   /**
    * @brief Where the pointer is on the virtual desktop, and the display it is over.
    *
-   * The workbench decides whether a drag was released OUTSIDE its window -- the
-   * gesture that tears an editor out into a floating window -- and where to place
-   * that window. It cannot do either from DOM coordinates: WebKit reports
+   * A page that wants to know whether a drag was released OUTSIDE its window (for
+   * example to open what was dragged in a new window), and where to place that
+   * window, cannot work it out from DOM coordinates: WebKit reports
    * `window.screenX/screenY` as 0 and a DragEvent's `screenX/screenY` relative to
    * the window, so "outside" is computed in the wrong space and a maximized window
    * can never satisfy it. Only the host knows the real answer.
@@ -107,14 +107,12 @@ export namespace LaVista
                                    ///< Get one from `load_embedded_bundle()`. Windows + Linux (lavista-app
                                    ///< scheme); the fallback inline-HTML loader does not support packs.
     String spa_query{""};          ///< Optional query string (without leading '?') appended to the SPA entry URL,
-                                   ///< e.g. "folder=c%3A%5Cwork". Lets the host pass startup parameters to the SPA
+                                   ///< e.g. "file=c%3A%5Cnotes.txt". Lets the host pass startup parameters to the SPA
                                    ///< via `location.search`. Windows (WebView2 virtual-host URL) only; ignored by
                                    ///< loaders that inline the SPA HTML (linux/fallback), which have no URL.
     String bootstrap_json{""};     ///< Host bootstrap payload (a complete JSON object) returned verbatim by the
                                    ///< `LaVista_Handshake` binding, JSON-string-escaped so the SPA receives it as a
-                                   ///< string to validate. The SPA treats a missing/empty handshake result as fatal —
-                                   ///< the mandatory host contract (Axiom S2). Empty here yields an empty handshake
-                                   ///< result, which the SPA surfaces as a bootstrap error rather than booting.
+                                   ///< string to validate. Empty here yields an empty handshake result.
     String icon_path{""};          ///< Path to a PNG/JPEG icon (required on supported platforms).
     String titlebar_theme{""};     ///< Default title-bar theme: "" (built-in default), "glass", "neon", "minimal", or "flat".
 
@@ -175,7 +173,7 @@ export namespace LaVista
    * a given toolkit. Rather than have the host re-derive those facts from `#if _WIN32`,
    * `LaVista::supports(Capability)` answers them uniformly, so consumer code branches on
    * *capability*, not *platform*. Most values are a compile-time fact of the target;
-   * `WindowRaise` (and `InputFocusQuery` under Wayland) are resolved from the live display
+   * `WindowRaise` on Linux is resolved from the live display
    * backend at runtime. The values reflect what the seam actually does today, not an
    * aspiration — see `docs/CONTRACT.md` for the per-capability rationale.
    */

@@ -172,7 +172,7 @@ namespace LaVista::_internal
 .lavista-tb-theme-neon{--tb-bg:linear-gradient(180deg,#1b1039ed 0%,#140f2cf2 100%);--tb-border:#6366f1c2;--tb-fg:#e9ecff;--tb-fg-title:#f2f4ff;--tb-btn-hover:#c4b5fd24;--tb-focus:#a5b4fc;}
 .lavista-tb-theme-minimal{--tb-bg:linear-gradient(180deg,#0f172af2 0%,#111827fa 100%);--tb-border:#64748b;--tb-fg:#dbe2ea;--tb-fg-title:#f8fafc;--tb-btn-hover:#e2e8f014;--tb-focus:#93c5fd;}
 /* Flat: a single solid surface (no gradient, highlight, or text-shadow) that reads as one
-   continuous band with the SPA below it. Colours mirror VS Code's "Dark Modern" title bar
+   continuous band with the SPA below it. The default colours are a neutral dark grey
    and are meant to be overridden at runtime via set_titlebar_theme so the bar follows the
    app's active theme. */
 .lavista-tb-theme-flat{--tb-bg:#181818;--tb-border:#2b2b2b;--tb-fg:#cccccc;--tb-fg-title:#cccccc;--tb-btn-hover:#ffffff14;--tb-focus:#0078d4;box-shadow:none;}
@@ -376,7 +376,7 @@ window.addEventListener("resize",lavistaSyncMaxIcon);
   } // namespace
 
   // The hamburger (application-menu) button. Present on the main window; omitted on popup
-  // (floating-editor) title bars, which have no application menu of their own.
+  // title bars, which have no application menu of their own.
   static constexpr char TITLEBAR_MENU_BUTTON_HTML[] =
       "<button type=\"button\" class=\"lavista-tb-btn\" style=\"background: transparent; padding: 0; margin: 0; "
       "border: none;\" aria-label=\"Menu\" onclick=\"if(window.LaVista_Menu)window.LaVista_Menu()\">"

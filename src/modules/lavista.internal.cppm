@@ -191,10 +191,9 @@ export namespace LaVista
     inline constexpr char SPA_VIRTUAL_HOST_NAME[] = "lavista.bundle.invalid";
 
     // Linux/WebKitGTK: the SPA is served from a custom, secure, CORS-enabled URI
-    // scheme so navigations carry the ?query (folder=/ws=) the workbench needs --
-    // the file:// inline loader cannot. Mirrors the WebView2 virtual host above.
-    // Origin is stable (lavista-app://bundle) so per-workspace storage is preserved
-    // across folder-open re-navigations.
+    // scheme so navigations can carry a ?query -- the file:// inline loader cannot.
+    // Mirrors the WebView2 virtual host above. Origin is stable (lavista-app://bundle)
+    // so the page's storage is preserved across re-navigations and relaunches.
     inline constexpr char SPA_APP_SCHEME[] = "lavista-app";
     inline constexpr char SPA_APP_HOST[] = "bundle";
 
@@ -211,10 +210,9 @@ export namespace LaVista
     // apply_webview2_native_app_settings. `window` is the owning LaVista Window the death belongs to.
     auto attach_webview2_process_failed(webview_t w, Window window) -> void;
 
-    // S4 3B external file drop (approach e). The embedder (Axiom) registers a resolver that turns the
-    // host-read raw OS paths (from ICoreWebView2File::get_Path) into a validated shell.externalDrop
-    // JSON payload (its own security matrix + protocol); the WebView2 WebMessage handler dispatches
-    // that payload to the renderer. Uses std types so the boundary needs no au<->std conversion in
+    // External file drop. The app registers a resolver that turns the host-read raw OS paths
+    // (from ICoreWebView2File::get_Path) into a validated JSON payload (its own checks and
+    // format); the WebView2 WebMessage handler dispatches that payload to the page. Uses std types so the boundary needs no au<->std conversion in
     // the embedder's resolution TU. Empty return = rejected/host-bug (nothing dispatched).
     using ExternalFileDropResolver =
         std::function<std::string(const std::string &window_id, unsigned x, unsigned y,
@@ -274,7 +272,7 @@ export namespace LaVista
     // the pack analogue of map_webview2_spa_virtual_host. The active pack
     // (active_bundle_pack) supplies the bytes.
     auto serve_webresource_from_pack(webview_t w) -> Result<void>;
-    // T2.1 prototype (go/no-go gate for embedded-bundle serving): serve the SPA
+    // Experimental: serve the SPA
     // origin from a WebResourceRequested handler instead of a folder mapping,
     // with the request-source-kinds filter so worker-initiated fetches are
     // intercepted too. Disk-backed at this stage — proves interception, not the
@@ -312,7 +310,7 @@ export namespace LaVista
     /// (`nav_policy::Context::spa_origin_prefix`) matches a navigation URL against:
     /// win64 "https://lavista.bundle.invalid", linux "lavista-app://" (scheme; host
     /// follows), macOS "http://127.0.0.1:<spa_port>" (the live loopback SPA-server
-    /// origin). Empty on the fallback platform. Contract Phase 2b: every engine hook and
+    /// origin). Empty on the fallback platform. Every engine hook and
     /// the QA verdict binding build their `nav_policy::Context` from this one accessor.
     auto platform_spa_origin_prefix() -> String;
 
@@ -373,7 +371,6 @@ export namespace LaVista
     auto platform_minimize_window(Window window) -> void;
     auto platform_toggle_maximize_window(Window window) -> void;
     auto platform_window_is_maximized(Window window) -> bool;
-    // S5 3C window-state ops (win64-real; other platforms stub until their port sprint).
     auto platform_maximize_window(Window window) -> void;
     auto platform_unmaximize_window(Window window) -> void;
     auto platform_move_window_top(Window window) -> void;
@@ -405,15 +402,12 @@ export namespace LaVista
     auto platform_write_clipboard_text(Window window, StringView utf8) -> Result<void>;
     auto platform_read_clipboard_text(Window window, String &out_utf8) -> Result<void>;
 
-    // Shell-integration op family (contract Phase 3b, moved below the seam from the host's
-    // per-platform `#if _WIN32 / __APPLE__ / else` block). Uniform native OS-shell verbs,
+    // Shell-integration op family. Uniform native OS-shell verbs,
     // all `universal` (every platform implements them for real): reveal a path in the desktop
     // file manager with the item selected, open a target (URL/file) with its OS default
-    // handler, and move a path to the OS trash. They MUST run in the foreground host process
-    // (the file-manager/handler window otherwise loses the foreground-activation race), which
-    // holds unchanged: LaVista is linked into that host, so these execute in-process at the
-    // host bridge's call. `Result<void>` with an honest failure message where the OS refuses
-    // (no file manager / no handler / trash refused), so the SPA bridge reports a real error
+    // handler, and move a path to the OS trash. They run in the process that owns the window
+    // (the file-manager/handler window otherwise loses the foreground-activation race). `Result<void>` with an honest failure message where the OS refuses
+    // (no file manager / no handler / trash refused), so the caller gets a real error
     // instead of a silent success.
     //   win64: `explorer /select` · `ShellExecuteW` · `SHFileOperationW(FO_DELETE|ALLOWUNDO)`.
     //   macOS: `open -R` · `open` · `-[NSFileManager trashItemAtURL:]` (Cocoa leaf in
@@ -424,7 +418,7 @@ export namespace LaVista
     auto platform_move_to_trash(const String &path) -> Result<void>;
 
     // Stage on-disk paths (newline-separated, absolute) as the payload of the NEXT native
-    // drag the webview starts, so dragging out of the workbench copies real files instead of
+    // drag the webview starts, so dragging out of the window copies real files instead of
     // dropping a text file containing the path. Exposed to the SPA through the
     // `LaVista_StageFileDrag` window binding, which the drag-start handler calls.
     //
@@ -435,23 +429,22 @@ export namespace LaVista
     // to fetch its file:// URLs from the https SPA origin, so the SPA points DownloadURL back
     // at the vhost and the handler serves the staged file.
     //
-    // linux (contract Phase 4a): the page-initiated drag reaches the desktop only through
+    // linux: the page-initiated drag reaches the desktop only through
     // `text/uri-list`, and no single effectAllowed serves both the desktop (which picks MOVE
     // on a same-filesystem drop) and in-app drops -- so the SPA must hand the OS a URI that is
-    // NOT the workspace file. This op COPIES each named path into a per-drag temp directory
+    // NOT the user's file. This op COPIES each named path into a per-drag temp directory
     // (`<base>/lavista-dragout-<nonce>/<i>/<basename>`, built in an `<i>.tmp` sibling then renamed
     // so the URI target only appears complete) and the SPA points `text/uri-list` there; a
-    // desktop MOVE then relocates only the disposable copy. Copy, not hardlink: Axiom saves
-    // in place (truncate, same inode), so a hardlink would be silently rewritten by a later
-    // save -- and a drag-out is a snapshot, not a live alias. Directories and cross-filesystem
+    // desktop MOVE then relocates only the disposable copy. Copy, not hardlink: an app that saves
+    // in place (truncate, same inode) would silently rewrite a hardlink on a later save -- and a drag-out is a snapshot, not a live alias. Directories and cross-filesystem
     // sources copy the same way (dirs cannot hardlink at all). The temp entry outlives the
     // async receiver, so its lifecycle is a reaper (see platform_drag_stage_dir), never
     // delete-on-dragend. Payload is `nonce\n<path>\n<path>...`; the nonce is the SPA-supplied
     // per-drag directory key so the SPA can name the same file:// URIs synchronously in
     // dragstart (there is no synchronous JS->host bridge on WebKitGTK to return them).
     //
-    // Returns the staged on-disk absolute paths (newline-separated) on success -- the source of
-    // truth the contract gate stats. win64/mac need no temp staging, so they RETURN THEIR INPUT
+    // Returns the staged on-disk absolute paths (newline-separated) on success.
+    // win64/mac need no temp staging, so they RETURN THEIR INPUT
     // UNCHANGED (the payload echoed); only linux's return differs from its input.
     auto platform_stage_file_drag(Window window, StringView paths_utf8) -> Result<String>;
 
@@ -483,11 +476,11 @@ export namespace LaVista
 
     // Intercept WebView2 "new window" requests (window.open / target=_blank) so they never open
     // a bare popup webview. http/https/mailto links are handed to the OS default browser; every
-    // other URI is forwarded to the SPA via a `lavista-open-uri` DOM event so the workbench opener
-    // can handle it (e.g. open a file in an editor tab). No-op on platforms without WebView2.
+    // other URI is forwarded to the SPA via a `lavista-open-uri` DOM event so the page
+    // can handle it. No-op on platforms without WebView2.
     auto platform_install_new_window_handler(Window window) -> void;
 
-    // Tints the native window frame/border so it follows the workbench theme: `dark` switches the
+    // Tints the native window frame/border so it follows the page's theme: `dark` switches the
     // OS frame between its light/dark variants (Win10 2004+), `border_rgb` sets the exact border
     // colour where supported (Win11). No-op on platforms without a themable native frame.
     auto platform_apply_window_frame_theme(Window window, bool dark, u32 border_rgb) -> void;
@@ -499,7 +492,7 @@ export namespace LaVista
     auto platform_apply_frame_theme_to_native_handle(void *hwnd_raw) -> void;
 
     // Records the main window's title-bar theme class and icon path so WebView2 popup
-    // (floating-editor) windows can build an identical host title bar. No-op on platforms
+    // windows can build an identical host title bar. No-op on platforms
     // without popup title bars.
     auto platform_set_popup_titlebar_defaults(const String &theme, const String &icon_path) -> void;
 
@@ -524,7 +517,7 @@ export namespace LaVista
                                        filesystem::Path *out_temp_path = nullptr) -> Result<void>;
 
     // Builds the host title-bar HTML. `show_menu_button` draws the hamburger (application
-    // menu) button — true for the main window, false for popup (floating-editor) title bars.
+    // menu) button — true for the main window, false for popup title bars.
     // `tb_bg`/`tb_fg`/`tb_border`, when non-empty, are baked into the root element's inline
     // style so a popup paints the correct theme colours on first frame.
     auto build_default_titlebar_html(const String &window_title, const String &icon_path, const String &theme = "",

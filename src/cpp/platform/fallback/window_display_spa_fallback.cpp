@@ -111,7 +111,7 @@ namespace LaVista::_internal
   // matching supports(OsColorSchemeEvents) == false here (no raise site either).
   auto platform_query_color_scheme() -> ColorScheme { return ColorScheme{}; }
 
-  // Shell-integration op family (contract Phase 3b): the fallback display has no OS shell, so
+  // Shell-integration op family: the fallback display has no OS shell, so
   // each verb fails loudly, matching the fallback's "implements nothing" posture (§4 honest
   // absence). Never a silent success.
   auto platform_reveal_path_in_file_manager(const String &) -> Result<void>
@@ -169,7 +169,7 @@ namespace LaVista::_internal
     return false;
   }
 
-  // S5 3C window-state ops -- win64-real; stubbed here until this platform's port sprint.
+  // Window-state ops: stubs or simple toggles in the fallback build.
   auto platform_maximize_window(Window window) -> void
   {
     if (!platform_window_is_maximized(window)) { platform_toggle_maximize_window(window); }
@@ -253,7 +253,7 @@ namespace LaVista::_internal
     return fail("post_binary_data is not available on this platform");
   }
 
-  // Drag-out temp staging (contract Phase 4a) is a linux-only lane; the fallback display has
+  // Drag-out temp staging is a linux-only lane; the fallback display has
   // no OS drag lane at all, so its base directory query fails loudly like everything else here.
   auto platform_drag_stage_dir() -> Result<String>
   {
@@ -276,7 +276,7 @@ namespace LaVista::_internal
   }
 
   // No stable web origin on the fallback (inline-HTML) loader; the navigation policy has no
-  // SPA origin to recognise. (Contract Phase 2b.)
+  // SPA origin to recognise.
   auto platform_spa_origin_prefix() -> String
   {
     return String();

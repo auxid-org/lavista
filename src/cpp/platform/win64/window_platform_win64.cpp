@@ -606,9 +606,9 @@ namespace LaVista::_internal
       au::auxid::get_thread_logger().info("[drag-out] DoDragDrop {} item(s) -> hr=0x{:08x} effect={}",
                                           paths.size(), static_cast<u32>(hr), effect);
       // ~DragScope tells the SPA the gesture is over. It has to be told: the page's own
-      // dragstart was cancelled, so the DOM never fires `dragend` and the workbench's
-      // in-memory drag state (the list view's currentDragData, which is what makes an in-app
-      // drop a MOVE rather than an import) would otherwise stay armed until the next drag --
+      // dragstart was cancelled, so the DOM never fires `dragend` and the page's
+      // in-memory drag state (which may be what makes an in-app drop a MOVE rather than an
+      // import) would otherwise stay armed until the next drag --
       // and that next drag could be a genuine drop from Explorer, which would then be read as
       // the stale one.
     }
@@ -817,7 +817,7 @@ namespace LaVista::_internal
       return fail(std::move(register_result.unwrap_err()));
     }
 
-    // WS_OVERLAPPEDWINDOW (caption + thick frame + min/max boxes + sysmenu) makes Axiom a normal
+    // WS_OVERLAPPEDWINDOW (caption + thick frame + min/max boxes + sysmenu) makes the window a normal
     // resizable Windows app: it gets Aero Snap, taskbar integration, and — crucially — maximizes
     // to the monitor *work area* (taskbar stays visible) rather than covering the whole screen the
     // way a WS_POPUP window does. The native caption is removed in WM_NCCALCSIZE so our custom
@@ -890,7 +890,7 @@ namespace LaVista::_internal
     // process handles into the embedder on every tab-process change and never
     // closes them -- ~2-4 handles per window open/close on hosts where the
     // boost engages (Windows Server 2025 / RDP), unbounded over a session.
-    // Axiom does not need the priority boost; opt out. Note this assignment
+    // LaVista does not need the priority boost; opt out. Note this assignment
     // runs per window creation and REPLACES the variable, so any switch must
     // live here, not in the caller's environment.
     // IANote: Doesn't seem to stop the leak, but sure reduces it.
@@ -931,10 +931,9 @@ namespace LaVista::_internal
     }
 
     // A maximized launch stays HIDDEN at its normal/restore bounds until the SPA
-    // signals readiness; SW_MAXIMIZE only runs at present time. The workbench
-    // therefore performed its first layout inside a ~800x600 surface, clamped the
-    // restored view sizes (sidebar/panel) to their minimums, and the clamped
-    // values overwrote the user's persisted layout on the next state flush.
+    // signals readiness; SW_MAXIMIZE only runs at present time. The page
+    // therefore did its first layout inside a ~800x600 surface, and anything it sized
+    // or saved from that layout was wrong.
     // Pre-size the hidden window to the target monitor's work area so the first
     // layout measures the real maximized client size. platform_show_window puts
     // the normal bounds back right before SW_MAXIMIZE, so the OS still records
@@ -1139,9 +1138,8 @@ namespace LaVista::_internal
 
   auto platform_query_color_scheme() -> ColorScheme
   {
-    // Moved below the seam (contract Phase 3b) from axiom src/cpp/main.cpp's ColorSchemeChanged
-    // case: the exact registry + high-contrast read the host used to carry behind `#if _WIN32`,
-    // now the win64 arm of the portable query op. It reads the same state WM_SETTINGCHANGE
+    // The win64 arm of the portable query op: the theme registry plus the high-contrast
+    // setting. It reads the same state WM_SETTINGCHANGE
     // "ImmersiveColorSet" (the raise site in the WndProc) reflects, so query and event agree.
     ColorScheme scheme{};
     DWORD light = 1;
@@ -1160,12 +1158,10 @@ namespace LaVista::_internal
     return scheme;
   }
 
-  // ---- Shell-integration op family (contract Phase 3b) ------------------------------------
-  // Moved verbatim below the seam from Axiom src/cpp/main.cpp's host `#if _WIN32` block: the
-  // exact Win32 shell verbs the host used to carry, now the win64 arm of the universal family.
-  // Host-owned there, host-owned here (LaVista links into the foreground host) so the spawned
-  // Explorer / handler window wins the foreground-activation race. bool -> Result<void>: the
-  // only shape change, so an OS refusal surfaces as an honest failure rather than a bare false.
+  // ---- Shell-integration op family ------------------------------------
+  // The win64 arm of the shell-integration family. These run in the process that owns the
+  // window, so the spawned Explorer / handler window wins the foreground-activation race. An
+  // OS refusal comes back as a failed Result.
 
   auto platform_reveal_path_in_file_manager(const String &path) -> Result<void>
   {
@@ -1670,7 +1666,7 @@ namespace LaVista::_internal
 
     // DWMWA_USE_IMMERSIVE_DARK_MODE (20): swaps the OS-drawn frame border between its light and
     // dark variants. Supported on Windows 10 2004+ and Windows 11; harmlessly ignored on older
-    // builds. This is what turns the otherwise-white border dark to match a dark workbench theme.
+    // builds. This is what turns the otherwise-white border dark to match a dark page theme.
     BOOL const dark_flag = dark ? TRUE : FALSE;
     (void) DwmSetWindowAttribute(hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark_flag, sizeof(dark_flag));
 

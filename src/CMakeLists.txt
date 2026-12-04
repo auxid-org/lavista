@@ -4,7 +4,7 @@ add_library(LaVista STATIC
     cpp/window_management.cpp
     cpp/file_dialogs.cpp
     cpp/bundle_pack.cpp
-    # The single navigation-policy decision (contract Phase 2b). Plain C++ (not a module
+    # The single navigation-policy decision. Plain C++ (not a module
     # unit) so it links beside the module TUs and is includable from the module-free
     # ObjC++ macOS glue; fed by each platform's engine hook.
     cpp/navigation_policy.cpp
@@ -38,7 +38,7 @@ if(WIN32)
     # DwmExtendFrameIntoClientArea (window shadow/border for the custom-title-bar window).
     # shlwapi: SHCreateStreamOnFileEx (drag-download file stream in the SPA handler).
     # ole32/shell32: DoDragDrop + SHCreateStdEnumFmtEtc (the native CF_HDROP drag source
-    # that drags folders and multi-selections out of the workbench). Both arrive
+    # that drags folders and multi-selections out of the window). Both arrive
     # transitively today via the file-dialog/webview dependencies; named here so the
     # drag source does not silently depend on someone else's link line.
     target_link_libraries(LaVista PRIVATE dwmapi shlwapi ole32 shell32)

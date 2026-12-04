@@ -332,8 +332,7 @@ namespace LaVista::_internal
   // the fullscreen half through `toggleFullScreen:` -- two independent AppKit
   // states, not one Win32-style spectrum. See window_platform_macos.hpp for the
   // distinction; the practical consequence is that a zoomed window stops at the
-  // screen's usable frame while a fullscreen one owns the whole display, which
-  // is the discriminator the window-state gate asserts.
+  // screen's usable frame while a fullscreen one owns the whole display.
   auto platform_maximize_window(Window window) -> void
   {
     if (!platform_window_is_maximized(window)) { platform_toggle_maximize_window(window); }
@@ -356,7 +355,7 @@ namespace LaVista::_internal
       // window that has no window device yet, and the bounded wait inside
       // lavista_macos_set_fullscreen expires if the Space transition never
       // completes. Either way the postcondition does not hold, and saying so is
-      // the only answer that keeps a gate result meaningful.
+      // the only honest answer.
       return fail("the window did not reach the requested fullscreen state");
     }
     platform_layout_webviews(window); // re-fit content + titlebar webviews to the new content area
@@ -382,9 +381,9 @@ namespace LaVista::_internal
     }
   }
 
-  // D2 renderer/webview death notification. The darwin arm wires no death signal this sprint
-  // (WKWebView's webViewWebContentProcessDidTerminate: is a later item); the storage + setter exist
-  // so LaVista::set_renderer_death_listener links on macOS. Peer of the window-event plumbing above.
+  // Renderer/webview death notification: the listener LaVista::set_renderer_death_listener sets,
+  // raised from webViewWebContentProcessDidTerminate: (see below). Peer of the window-event
+  // plumbing above.
   namespace
   {
     std::function<void(Window, u8)> g_renderer_death_listener;
@@ -425,7 +424,7 @@ namespace LaVista::_internal
     notify_window_state_event(static_cast<Window>(window_state), 2 /* Resumed */);
   }
 
-  // The OS colour-scheme preference moved (contract Phase 3b). Peer of the win64
+  // The OS colour-scheme preference moved. Peer of the win64
   // WM_SETTINGCHANGE "ImmersiveColorSet" arm and the linux portal SettingChanged. The .mm
   // observer (KVO on NSApp.effectiveAppearance + the accessibility-display-options
   // notification) calls this; the host re-queries the whole scheme via
@@ -447,10 +446,8 @@ namespace LaVista::_internal
     return scheme;
   }
 
-  // ---- Shell-integration op family (contract Phase 3b) ------------------------------------
-  // Moved verbatim below the seam from Axiom src/cpp/main.cpp's host `#elif __APPLE__` block:
-  // the darwin shell verbs the host used to carry, now the macOS arm of the universal family.
-  // reveal/open are plain `/usr/bin/open` fork-and-forget (no Cocoa, so they live in this C++
+  // ---- Shell-integration op family ------------------------------------
+  // The macOS arm of the shell-integration family. reveal/open are plain `/usr/bin/open` fork-and-forget (no Cocoa, so they live in this C++
   // module TU); the trash op needs -[NSFileManager trashItemAtURL:] and forwards to the ObjC++
   // leaf window_platform_macos.mm (lavista_macos_move_to_trash), the peer of the win64 registry
   // read forwarding to lavista_macos_query_color_scheme above. bool -> Result<void>.
@@ -525,11 +522,10 @@ namespace LaVista::_internal
     return fail("move-to-trash: the Trash operation was refused");
   }
 
-  /* The WKWebView content process died (parity Finding 1).
+  /* The WKWebView content process died.
    *
-   * Until now darwin never raised this at all, so a crashed renderer produced a dead
-   * window with no crash-watcher report and no D2 recovery -- the one gap in this census
-   * that loses information a user would need to report a crash. WKWebView gives no reason
+   * Without this a crashed renderer would leave a dead window and the app would never
+   * hear about it. WKWebView gives no reason
    * with the termination, so it maps to the same generic "Crashed" win64 and linux use for
    * an unexplained death rather than inventing a distinction the API does not make.
    */
@@ -576,7 +572,7 @@ namespace LaVista::_internal
       String last_title{};
     };
 
-    // Every live popup, so a workbench theme change can recolour all their title bars.
+    // Every live popup, so a theme change from the page can recolour all their title bars.
     Vec<MacPopupState *> g_mac_popups;
 
     // Main-window title-bar defaults + last theme colours, recorded so a popup's host
@@ -991,7 +987,7 @@ namespace LaVista::_internal
     lavista_macos_stage_file_drag(paths.c_str());
     // mac rewrites the WebKit dragging session's own pasteboard with real file URLs, so there
     // is no temp lane to report -- honour the Result<String> contract by echoing the caller's
-    // input unchanged (contract Phase 4a: only linux's return differs from its input).
+    // input unchanged (only linux's return differs from its input).
     return paths;
   }
 
@@ -1043,9 +1039,8 @@ namespace LaVista::_internal
       return out;
     }
 
-    // Darwin wchar_t is 4-byte UTF-32 (the encoding axiom_external_drop_posix.cpp decodes back
-    // from). A malformed sequence yields an empty string so the path is skipped rather than
-    // resolved half-decoded -- the same rule main.cpp's adapter verb applies.
+    // Darwin wchar_t is 4-byte UTF-32 ). A malformed sequence yields an
+    // empty string so the path is skipped rather than resolved half-decoded.
     auto macos_utf8_to_wide(const char *utf8) -> std::wstring
     {
       std::wstring wide;
@@ -1077,9 +1072,9 @@ namespace LaVista::_internal
       return wide;
     }
 
-    // Keyed on the VIEW, not a Window_T, so a popup (auxiliary/floating-editor window, which is not
-    // a Window_T) routes into ITS OWN document -- the workbench contribution registers the
-    // lavista-external-drop listener on the main window and every auxiliary window alike.
+    // Keyed on the VIEW, not a Window_T, so a popup (which is not a Window_T) routes into ITS OWN
+    // document; a page can listen for lavista-external-drop in the main window and in every
+    // popup alike.
     auto macos_dispatch_external_drop(void *view, unsigned x, unsigned y,
                                       const std::vector<std::wstring> &paths) -> std::string
     {

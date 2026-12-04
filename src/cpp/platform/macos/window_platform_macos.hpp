@@ -103,7 +103,7 @@ extern "C"
   // external file drag so WebKit cannot navigate it to the dropped file://, and routes nothing.
   void lavista_macos_install_external_drop_decline(void *view);
   // Evaluate a script in a specific webview. Keyed on the VIEW rather than a Window_T so a popup
-  // (auxiliary/floating-editor window, which is not a Window_T) is reachable too.
+  // (which is not a Window_T) is reachable too.
   void lavista_macos_eval_on_view(void *view, const char *js_utf8);
   // The resolve + dispatch tail for a captured drop. Implemented in the module implementation
   // unit (window_platform_macos.cpp), which owns the embedder's resolver and the logger, and
@@ -126,7 +126,7 @@ extern "C"
   // Content-document title changes (KVO in the .mm) -> centred title-bar text.
   // Implemented in the .cpp.
   void lavista_macos_popup_set_title(void *popup_window, const char *title_utf8);
-  // Asks the popup's page to window.close() itself (so the aux workbench runs its
+  // Asks the popup's page to window.close() itself (so the popup's page runs its
   // unload lifecycle), with a bounded native-teardown fallback. Implemented in the .mm,
   // called by the title bar's LaVista_Close binding in the .cpp.
   void lavista_macos_popup_request_close(void *popup_window);

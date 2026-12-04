@@ -28,7 +28,7 @@
 #include <vector>
 
 #include "window_platform_macos.hpp"
-#include <navigation_policy.hpp> // the single navigation-policy decision (contract Phase 2b)
+#include <navigation_policy.hpp> // the single navigation-policy decision
 
 namespace
 {
@@ -130,8 +130,8 @@ static void lavista_macos_popup_teardown_window(NSWindow *popup)
 }
 
 // Title-bar Close button (LaVista_Close binding in window_platform_macos.cpp). Asks the
-// page to close itself — script-opened windows may — so the aux workbench runs its
-// pagehide/unload lifecycle and the opener adopts the editors back, then lands in the
+// page to close itself — script-opened windows may — so the popup's page runs its
+// pagehide/unload lifecycle, then lands in the
 // SAME teardown path as webViewDidClose:. The bounded fallback mirrors win64's
 // POPUP_CLOSE_FALLBACK_TIMEOUT_MS: if the renderer never honours window.close(), force
 // the native teardown (no-op when the window closed normally — the marker is gone).
@@ -163,15 +163,13 @@ extern "C" void lavista_macos_popup_request_close(void *popup_raw)
 {
   NSURL *url = navigationAction.request.URL;
 
-  // Blank popups back the SPA's window.open('about:blank') -- the workbench's auxiliary
-  // (floating editor / process explorer / issue reporter) windows. Host them in a real
+  // Blank popups back the SPA's window.open('about:blank'). Host them in a real
   // native window, exactly as the Windows peer does in webview_management_win64.cpp's
   // NewWindowRequested handler.
   //
-  // Returning nil here is what made the workbench report "Unable to open a new window":
-  // window.open() answered null AND the URI fell through to the lavista-open-uri arm
-  // below, so the workbench was additionally asked to open the literal string
-  // "about:blank" as a document. Both halves of that were the same missing arm.
+  // Returning nil here would make window.open() answer null AND let the URI fall through
+  // to the lavista-open-uri arm below, so the page would also be asked to open the
+  // literal string "about:blank" as a document.
   //
   // WebKit requires the returned view to be built from the supplied `configuration`
   // (it carries the opener's process pool and the window.opener relationship); a view
@@ -192,10 +190,8 @@ extern "C" void lavista_macos_popup_request_close(void *popup_raw)
     // The popup gets the SAME chrome treatment the main window gets in
     // lavista_macos_configure_window: full-size content view, transparent/hidden native
     // titlebar, traffic lights hidden, dark background — plus a host-drawn title-bar
-    // webview over a 40px strip (built in lavista_macos_popup_init_titlebar). An earlier
-    // revision kept a stock titled NSWindow here on the theory that native chrome "was
-    // fine"; it was not — a dragged-out editor window wore the default macOS titlebar
-    // instead of Axiom's.
+    // webview over a 40px strip (built in lavista_macos_popup_init_titlebar). This keeps popups
+    // looking like the main window rather than wearing the default macOS titlebar.
     const NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                                     NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable |
                                     NSWindowStyleMaskFullSizeContentView;
@@ -217,11 +213,11 @@ extern "C" void lavista_macos_popup_request_close(void *popup_raw)
       button.hidden = YES;
     }
 
-    // Let the popup itself open further windows without a user gesture (the workbench
-    // restores nested auxiliary windows programmatically). This is settable here only
+    // Let the popup itself open further windows without a user gesture (a page may
+    // open nested popups programmatically). This is settable here only
     // because WebKit hands us the configuration before the view exists -- WKWebView's
     // own `configuration` property returns a copy, so the MAIN window's view cannot be
-    // adjusted after the vendored webview library creates it. See CHECKPOINT-NOTES.
+    // adjusted after the vendored webview library creates it.
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = YES;
 
     WKWebView *child = [[WKWebView alloc] initWithFrame:NSMakeRect(0.0, 0.0, width, height)
@@ -234,9 +230,8 @@ extern "C" void lavista_macos_popup_request_close(void *popup_raw)
     // The popup inherits the parent's window-open policy, so a window.open from inside
     // an auxiliary window is handled here too rather than escaping to a bare popup.
     child.UIDelegate = self;
-    // S4 3B: the host owns the external OS file drop on this content view too, so a file dropped
-    // on a floating editor window lands in THAT window (the workbench contribution listens on
-    // every auxiliary window) instead of being inert -- and so WebKit never gets the chance to
+    // The host owns the external OS file drop on this content view too, so a file dropped
+    // on a popup lands in THAT window instead of being inert -- and so WebKit never gets the chance to
     // navigate the popup to the dropped file://. Peer of the Linux popup install.
     lavista_macos_install_external_drop_capture((__bridge void *)child);
     // ...and the synchronous drag-out staging channel, so dragging OUT of an auxiliary window is
@@ -302,8 +297,8 @@ extern "C" void lavista_macos_popup_request_close(void *popup_raw)
   return nil;
 }
 
-// window.close() from a popup's own document. The workbench calls this when an
-// auxiliary window is closed from the UI, so without it the native window would
+// window.close() from a popup's own document. A page calls this to close a popup
+// itself, so without it the native window would
 // outlive its content and strand an empty frame on screen.
 - (void)webViewDidClose:(WKWebView *)webView
 {
@@ -356,7 +351,7 @@ extern "C" void lavista_macos_popup_request_close(void *popup_raw)
 extern "C" bool lavista_macos_window_should_close(void *window_state);
 // Raises a `window.stateChanged` event through the C++ side, which owns the
 // listener. The Win32 peer is the WM_ACTIVATE arm of the window procedure: an
-// activation change is what revives focus-gated features in the workbench.
+// activation change is what a page may use to resume focus-gated features.
 // Programmatic maximize/unmaximize/fullscreen notify from the C++ ops instead,
 // exactly as win64's platform_set_fullscreen does.
 extern "C" void lavista_macos_window_state_changed(void *window_state);
@@ -364,31 +359,29 @@ extern "C" void lavista_macos_window_state_changed(void *window_state);
 // side calls them by plain C name when an OS notification or a renderer death arrives.
 extern "C" void lavista_macos_display_changed(void *window_state);
 extern "C" void lavista_macos_system_resumed(void *window_state);
-// Raised on an OS light/dark or high-contrast change (contract Phase 3b). Implemented in
+// Raised on an OS light/dark or high-contrast change. Implemented in
 // window_platform_macos.cpp; the observer below calls it by plain C name.
 extern "C" void lavista_macos_color_scheme_changed(void *window_state);
 extern "C" void lavista_macos_renderer_died(void *window_state);
 // The live SPA loopback-server port (0 before the SPA has loaded), defined in
 // spa_bundle_loader_macos.cpp -- the navigation delegate below builds its SPA origin from
-// it. (Contract Phase 2b.)
+// it.
 extern "C" unsigned short lavista_macos_spa_port(void);
 
 // webview owns a private NSWindowDelegate whose windowWillClose callback updates
 // engine internals. Preserve and forward to that delegate, while intercepting
 // user/native close requests early enough for LaVista's binding quiescence.
-/* ---- OS event sources (parity Findings 1 and 2, darwin arm) ----------------------
+/* ---- OS event sources (darwin arm) -----------------------------------------------
  *
  * win64 raises all four native event kinds from its WndProc and maps WebView2's
  * ProcessFailed into notify_renderer_death; linux does the same through GTK and
- * web-process-terminated. darwin raised only StateChanged and never reported a dead
- * renderer at all -- so a crashed WKWebView content process left a dead window with no
- * crash-watcher report and no recovery path, and monitor changes and wake-from-sleep
- * were silently dead.
+ * web-process-terminated. This is the macOS equivalent: monitor changes, wake from
+ * sleep and a dead WKWebView content process are raised from here.
  *
- * ColorSchemeChanged now lands here too (contract Phase 3b, both halves together): the
+ * ColorSchemeChanged lands here too: the
  * observer below watches NSApp.effectiveAppearance (light/dark) and the workspace
- * accessibility-display-options notification (high-contrast), and the host's scheme query is
- * portable at last (lavista_macos_query_color_scheme reads those same two sources), so the
+ * accessibility-display-options notification (high-contrast), and the host's scheme query
+ * (lavista_macos_query_color_scheme reads those same two sources), so the
  * event and the value the host re-reads for it agree.
  */
 @interface LaVistaOSEventObserver : NSObject
@@ -419,7 +412,7 @@ static const void *kColorSchemeAppearanceContext = &kColorSchemeAppearanceContex
                                                        selector:@selector(systemDidWake:)
                                                            name:NSWorkspaceDidWakeNotification
                                                          object:nil];
-    // ColorSchemeChanged, both halves (contract Phase 3b). The light/dark edge shows up as a
+    // ColorSchemeChanged, both halves. The light/dark edge shows up as a
     // change to NSApp.effectiveAppearance -- the same property platform_query_color_scheme
     // reads -- so KVO on it is the aligned event source. High-contrast is not part of the
     // appearance; it rides the workspace accessibility-display-options notification, which is
@@ -482,9 +475,9 @@ static const void *kColorSchemeAppearanceContext = &kColorSchemeAppearanceContex
 }
 @end
 
-// Query half of ColorSchemeChanged (contract Phase 3b). Reads NSApp.effectiveAppearance for
+// Query half of ColorSchemeChanged. Reads NSApp.effectiveAppearance for
 // light/dark -- bestMatchFromAppearancesWithNames resolves the effective appearance (which may
-// be a themed variant) to the Aqua/DarkAqua axis the workbench needs -- and
+// be a themed variant) to the Aqua/DarkAqua axis LaVista reports -- and
 // accessibilityDisplayShouldIncreaseContrast for the high-contrast flag. These are the same two
 // sources the observer above watches, so the value the host re-reads for an event agrees with
 // the event. Never fails: it defaults to the safe "light, no high contrast" answer.
@@ -517,8 +510,7 @@ extern "C" void lavista_macos_query_color_scheme(bool *out_dark, bool *out_high_
   }
 }
 
-// Shell-integration op family, trash arm (contract Phase 3b). Moved verbatim below the seam
-// from Axiom's host_shell_macos.mm: -[NSFileManager trashItemAtURL:] is the only undo-able,
+// Shell-integration op family, trash arm. -[NSFileManager trashItemAtURL:] is the only undo-able,
 // Trash-spec-correct route on macOS (with Put Back), it is in-process with no Apple Event / no
 // TCC service / no subprocess, and it handles the non-boot-volume /Volumes/*/.Trashes case a
 // hand-rolled rename into ~/.Trash would get wrong. The old osascript-at-Finder route HUNG:
@@ -577,20 +569,18 @@ extern "C" bool lavista_macos_move_to_trash(const char *path)
   lavista_macos_renderer_died(_windowState);
 }
 
-/* Top-level navigation policy (contract Phase 2b -- the macOS behaviour change).
+/* Top-level navigation policy.
  *
- * Before Phase 2b macOS had NO decidePolicyForNavigationAction, so WebKit default-allowed
- * EVERY navigation: a page-initiated `location = http(s)://...` replaced the whole
- * workbench, and drop-navigation was covered only by the host drop-capture. This routes
+ * Without decidePolicyForNavigationAction WebKit default-allows EVERY navigation: a
+ * page-initiated `location = http(s)://...` would replace the whole page. This routes
  * main-frame navigations through the one shared decision (nav_policy::decide,
  * NavKind::TopLevel) exactly as win64 (NavigationStarting) and linux (decide-policy) do:
- * the SPA's own origin, about:, and backend loopback asset routes proceed; external
+ * the SPA's own origin, about:, and the title bar's temp page proceed; external
  * http(s)/mailto is cancelled and opened in the OS browser; a file:// (drop) navigation or
  * an unknown scheme is refused.
  *
- * Frame scoping is the crux: this MUST NOT touch iframe/subframe navigations -- VS Code
- * webviews and the backend media preview load inside subframes and must keep loading
- * normally. `targetFrame` is nil for a new-window navigation (which the UI delegate's
+ * Frame scoping is the crux: this MUST NOT touch iframe/subframe navigations -- a page's
+ * iframes must keep loading normally. `targetFrame` is nil for a new-window navigation (which the UI delegate's
  * createWebView handles -- allow it through so that fires) and non-main for a subframe;
  * only a real main-frame navigation is governed. */
 - (void)webView:(WKWebView *)webView
@@ -1087,7 +1077,7 @@ extern "C" bool lavista_macos_cursor_position(int *x, int *y)
   // PRIMARY display, y growing upwards. Every other platform -- and every caller of
   // this API -- speaks top-left-origin virtual-desktop coordinates, so flip against
   // the same primary_top() the display enumeration uses. Mixing the two silently
-  // places a torn-out window on the wrong half of the screen.
+  // places a new window on the wrong half of the screen.
   const NSPoint location = NSEvent.mouseLocation;
   if (x != nullptr)
     *x = static_cast<int>(location.x);
@@ -1417,7 +1407,7 @@ static auto lavista_macos_class_implements_directly(Class cls, SEL sel) -> bool
  * declared itself. Null means we added a fresh override and must forward to NSView. */
 static IMP g_previous_begin_drag_imp = nullptr;
 
-/* TEMPORARY census: which classes in this process implement a drag-start API, directly?
+/* Drag tracing (LAVISTA_DRAG_TRACE=1 only): which classes in this process implement a drag-start API, directly?
  *
  * Two real user drags fired STAGE with correct counts and produced NO session marker at all --
  * not on WKWebView and not on the NSView-level probe, which would have caught a session begun on
@@ -1493,7 +1483,7 @@ static auto lavista_macos_census_drag_apis() -> void
  *
  * Behaviour-neutral: it logs and unconditionally forwards to the implementation it displaced.
  * Env-gated (LAVISTA_DRAG_TRACE=1) so it is never installed in a normal run. */
-/* Originals for the four (class, selector) pairs the census says exist: NSView and NSWindow each
+/* Originals for the four (class, selector) pairs that scan found: NSView and NSWindow each
  * declare BOTH drag-start selectors. The first probe covered only NSView's session selector, and
  * two real user drags plus one driven drag fired STAGE with no BEGIN -- so the caller is one of
  * the three combinations that was never watched. */
@@ -1557,8 +1547,8 @@ static IMP g_drag_image_original[2] = {nullptr, nullptr};
  *     file. Multi-selection fidelity therefore still depends on staging, which is why the staging
  *     leg is also made synchronous (see lavista_macos_install_sync_drag_stage).
  *
- * An in-app tear-out (editor tab/group, `disableStandardTransfer`) sets no standard uri-list at
- * all, so nothing is found and the gesture keeps its in-app payload untouched. */
+ * An in-app drag that carries its own payload (e.g. one using `disableStandardTransfer`) sets
+ * no standard uri-list at all, so nothing is found and the gesture keeps its in-app payload untouched. */
 static auto lavista_macos_file_urls_on_pasteboard(NSPasteboard *pboard) -> NSArray<NSURL *> *
 {
   if (pboard == nil)
@@ -1780,7 +1770,7 @@ static auto lavista_macos_install_drag_trace_probe() -> void
  * library registers observers at creation) corrupts KVO's bookkeeping. Class-level
  * overrides touch no instance and no isa, so KVO is unaffected.
  *
- * Process-wide is the correct scope here: every WKWebView in an Axiom process is one
+ * Process-wide is the correct scope here: every WKWebView in a LaVista app is one
  * of ours (content or titlebar), so there is no third-party view to surprise. */
 static auto lavista_macos_install_webview_class_overrides() -> void
 {
@@ -1892,21 +1882,15 @@ static auto lavista_macos_install_webview_class_overrides() -> void
   lavista_macos_census_drag_apis();
 }
 
-/* ---- External OS file drop (S4 3B, darwin arm) --------------------------------------
+/* ---- External OS file drop (darwin arm) ----------------------------------------------
  *
- * Dragging a file from Finder INTO the workbench had no host code at all on macOS: the resolver
- * seam was compiled out (window_management.cpp gated it on _WIN32/__linux__) and the frontend
- * swallowed the pathless DOM drop, so the gesture was inert.
- *
- * This is the missing last mile, and only that: raw OS paths -> resolve_and_dispatch_external_drop
- * -> the embedder's resolve_external_drop (doc 05 security matrix + validated shell.externalDrop
- * payload) -> one `lavista-external-drop` CustomEvent, which the platform-neutral workbench
- * contribution turns back into a synthetic drop over the existing Explorer/editor targets. That
- * tail is shared byte-for-byte with win64 and Linux.
+ * Dragging a file from Finder INTO the window: raw OS paths -> resolve_and_dispatch_external_drop
+ * -> the app's resolver (its own checks and payload) -> one `lavista-external-drop` CustomEvent
+ * to the page. That tail is shared byte-for-byte with win64 and Linux.
  *
  * Shape: WKWebView is an NSView in OUR process, so -- as on Linux, and unlike windowed WebView2 --
  * the host CAN own the OS drop target, and must: WebKit's default for an uncancelled external file
- * drop is a top-level NAVIGATION to the dropped file:// URI, which would replace the workbench with
+ * drop is a top-level NAVIGATION to the dropped file:// URI, which would replace the page with
  * a raw file rendering.
  *
  * The interception is a class-level swizzle of WKWebView's NSDraggingDestination methods, the same
@@ -1917,7 +1901,7 @@ static auto lavista_macos_install_webview_class_overrides() -> void
  *
  * It is deliberately narrow, so nothing else regresses:
  *   - `draggingSource` is non-nil exactly when the drag SOURCE is this process, i.e. an in-app
- *     WebKit drag (explorer drags, editor tab DnD, the floating-editor tear-out). Those are
+ *     WebKit drag. Those are
  *     declined here and fall straight through to WebKit, as before.
  *   - the drag must offer something AppKit can read as a FILE url. A browser link drag carries
  *     `public.url` with an http(s) URI and no file representation, so `FileURLsOnly` declines it
@@ -1929,7 +1913,7 @@ static auto lavista_macos_install_webview_class_overrides() -> void
  * A drag this arm claims is claimed for its WHOLE sequence (entered/updated/exited/prepare/perform/
  * conclude are all answered here and never forwarded). Half-forwarding would leave WebKit holding
  * drag state for a session it is never told the end of. The visible cost is that the page sees no
- * dragover for an external file drag, so the workbench draws no drop highlight for one; the drop
+ * dragover for an external file drag, so the page draws no drop highlight for one; the drop
  * itself lands correctly, and correctness of a file copy outranks the hover affordance. */
 
 // Opt-in marker on the WKWebViews this host owns the drop for. @YES on a CONTENT view means
@@ -1937,7 +1921,7 @@ static auto lavista_macos_install_webview_class_overrides() -> void
 // win64's apply_webview2_no_external_drop. Without the second case a file dropped on the title bar
 // would reach WebKit, whose default for an uncancelled external file drop is to NAVIGATE, and the
 // title bar would be replaced by a rendering of the dropped file. The title bar document is not
-// the workbench, so it carries none of the frontend's own drop guards.
+// the app's page, so it carries none of the page's own drop guards.
 static char LAVISTA_EXTERNAL_DROP_KEY;
 
 // Implementations displaced on WKWebView, when WKWebView declared the selector itself. Null means
@@ -2231,9 +2215,9 @@ extern "C" void lavista_macos_eval_on_view(void *view_raw, const char *js_utf8)
   [webview evaluateJavaScript:script completionHandler:nil];
 }
 
-/* The darwin peer of apply_webview2_native_app_settings (win64). Axiom is a native
- * application that happens to render with a web engine, so the engine's browser
- * affordances are all wrong here: they let a user reload the workbench, zoom it out
+/* The darwin peer of apply_webview2_native_app_settings (win64). A LaVista app is a
+ * native application that happens to render with a web engine, so the engine's browser
+ * affordances are all wrong here: they let a user reload the page, zoom it out
  * of layout, or navigate it away from itself.
  *
  * Applied to BOTH the content and titlebar webviews -- the titlebar had no handler
@@ -2249,9 +2233,9 @@ extern "C" void lavista_macos_apply_native_app_settings(void *view_raw)
   // Plain instance properties: safe, and unrelated to the class overrides below.
   // Two-finger swipe would otherwise navigate the SPA back/forward out of the app.
   webview.allowsBackForwardNavigationGestures = NO;
-  // Pinch-zoom would scale the workbench independently of its own zoom handling.
+  // Pinch-zoom would scale the page independently of its own zoom handling.
   webview.allowsMagnification = NO;
-  // Force-touch link preview has no meaning for workbench links.
+  // Force-touch link preview has no meaning for in-app links.
   webview.allowsLinkPreview = NO;
 
   // Context-menu and drag-out behaviour are installed on the CLASS, once, and so do

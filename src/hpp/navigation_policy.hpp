@@ -17,21 +17,18 @@
 
 #pragma once
 
-// One navigation-policy model, shared by all three engines (contract Phase 2b,
-// packages/LaVista/docs/CONTRACT.md section 3.3).
+// One navigation-policy model, shared by all three engines (docs/CONTRACT.md section 3.3).
 //
-// The workbench must make the SAME decision about a navigation regardless of platform:
-// its own routes stay in-app, external http(s)/mailto leaves to the OS browser, a
+// A window must make the SAME decision about a navigation regardless of platform: the
+// page's own routes stay in-app, external http(s)/mailto leaves to the OS browser, a
 // file-drop navigation is refused, window.open('about:blank') becomes a real native
-// window, and anything else is handed back to the workbench opener. Before Phase 2b that
-// decision was implemented three different ways (a WebKitGTK decide-policy allow-list on
-// linux, a WebView2 NewWindowRequested handler on win64, and NOTHING on macOS -- WebKit
-// default-allowed every navigation). This header is the single decision; each platform's
-// engine hook is reduced to feeding it a (url, kind) pair and acting on the verdict.
+// window, and anything else is handed back to the page as a lavista-open-uri event. This
+// header is the single decision; each platform's engine hook is reduced to feeding it a
+// (url, kind) pair and acting on the verdict.
 //
 // Deliberately dependency-free (only <string>/<string_view>): it is included by the
 // `lavista.internal` module TUs (win64/linux), the `lavista` module TU
-// (window_management, for the QA verdict binding) AND the module-free ObjC++ macOS glue
+// (window_management, for the test verdict binding) AND the module-free ObjC++ macOS glue
 // (window_platform_macos.mm). A LaVista/au type here would not be usable from the last.
 
 #include <string>
@@ -63,8 +60,8 @@ namespace LaVista::nav_policy
   //   win64  "https://lavista.bundle.invalid"  (WebView2 virtual host)
   //   linux  "lavista-app://"                   (registered secure app scheme; host follows)
   //   macos  "http://127.0.0.1:<spa_port>"      (loopback SPA server origin)
-  // A navigation whose origin is the SPA's own is always allowed in place -- boot, the
-  // splash, and the legitimate Open Folder / Open Workspace re-navigations all live there.
+  // A navigation whose origin is the SPA's own is always allowed in place -- the first
+  // load and any later re-navigation of the page to its own URLs (e.g. a new query string).
   struct Context
   {
     std::string_view spa_origin_prefix;
@@ -73,11 +70,11 @@ namespace LaVista::nav_policy
   // The single decision. Pure and total: same inputs -> same verdict on every platform.
   auto decide(const Context &ctx, NavKind kind, std::string_view url) -> Verdict;
 
-  // Stable token for a verdict (e.g. "allow-in-place"), used by the contract gate's
-  // direct-assertion binding and any diagnostic logging. Never returns nullptr.
+  // Stable token for a verdict (e.g. "allow-in-place"), used by the test verdict
+  // binding and any diagnostic logging. Never returns nullptr.
   auto verdict_token(Verdict verdict) -> const char *;
 
-  // --- Predicates the decision is built from (exposed for reuse + unit/gate assertions) ---
+  // --- Predicates the decision is built from (exposed for reuse + unit tests) ---
 
   // The host-drawn title bar's own generated document: a file:// page named
   // /<tmp>/lavista-html-<tick>.html by load_inline_html_into_webview. The ONLY file://

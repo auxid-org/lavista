@@ -116,10 +116,9 @@ class SpaHttpServer
        *
        * This bound to port 0 -- a fresh ephemeral port every launch -- which made the SPA
        * origin `http://127.0.0.1:<new port>` different each time. localStorage is
-       * per-origin, so everything the workbench remembers there was written into a store
-       * that never existed again: most visibly the last workspace, which is why darwin
-       * always reopened to the welcome page while win32 and linux (stable
-       * `lavista-app://bundle`) restored correctly. Reported in 1.0.11 manual QA.
+       * per-origin, so everything the page stored there was written into a store that
+       * never existed again, while win32 and linux (stable `lavista-app://bundle`) kept
+       * theirs.
        *
        * So: remember the port and ask for it again next time. If it is taken -- another
        * process grabbed it, or a previous instance is still shutting down -- fall back to
@@ -422,7 +421,7 @@ namespace LaVista::_internal
       return fail("failed to start the macOS SPA loopback server");
     }
     // Publish the origin's port so the navigation policy can recognise the SPA's own
-    // origin (contract Phase 2b). Set before webview_navigate below, so the delegate sees
+    // origin. Set before webview_navigate below, so the delegate sees
     // it by the time the initial navigation is decided.
     g_macos_spa_port.store(server->port(), std::memory_order_relaxed);
     const String entry_name(index_html.filename().generic_string().c_str());
@@ -441,7 +440,6 @@ namespace LaVista::_internal
 
   // The SPA's stable origin: the live loopback-server origin. Empty ("") until the SPA has
   // been loaded (port unknown), which the shared policy treats as "no SPA origin to match".
-  // (Contract Phase 2b.)
   auto platform_spa_origin_prefix() -> String
   {
     const std::uint16_t port = g_macos_spa_port.load(std::memory_order_relaxed);
