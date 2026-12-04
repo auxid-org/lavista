@@ -15,7 +15,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The single navigation-policy decision (contract Phase 2b). Plain C++ -- NOT a module
+// The single navigation-policy decision. Plain C++ -- NOT a module
 // unit -- so it links into LaVista alongside the module TUs and is includable from the
 // module-free ObjC++ macOS glue. See navigation_policy.hpp for the contract.
 
@@ -110,9 +110,9 @@ namespace LaVista::nav_policy
   {
     if (kind == NavKind::NewWindow)
     {
-      // window.open / target=_blank. A blank open is the workbench's auxiliary
-      // (floating-editor / process-explorer / issue-reporter) window; external links go
-      // to the OS; anything else is a document the workbench opener should handle.
+      // window.open / target=_blank. A blank open is a popup window the page fills in
+      // itself; external links go to the OS; anything else goes to the page as a
+      // lavista-open-uri event.
       if (url.empty() || equals_ci(url, "about:blank"))
       {
         return Verdict::OpenNativePopup;
@@ -146,7 +146,7 @@ namespace LaVista::nav_policy
       return Verdict::OpenOsBrowser; // external http(s)/mailto leaves to the OS browser
     }
     // A dropped file:// (the navigation this policy exists to stop), or any unknown scheme,
-    // top-level: refuse. Refusing beats navigating the whole workbench to a raw file.
+    // top-level: refuse. Refusing beats replacing the whole page with a raw file.
     return Verdict::Deny;
   }
 

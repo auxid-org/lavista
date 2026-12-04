@@ -117,11 +117,9 @@ export namespace LaVista
   /**
    * @brief Reveal a path in the desktop file manager with the item selected.
    *
-   * The portable OS-shell verb behind `INativeHostService.showItemInFolder`, moved below the
-   * seam from the host's per-platform block (contract Phase 3b). Explorer `/select` on win64,
+   * Explorer `/select` on win64,
    * Finder `open -R` on macOS, the `org.freedesktop.FileManager1` D-Bus interface on linux.
-   * Must run in the foreground host (the spawned window otherwise loses the foreground race);
-   * LaVista is linked there, so it does. Best-effort: fails with an honest message where no
+   * Runs in the process that owns the window, so the spawned window wins the foreground race. Best-effort: fails with an honest message where no
    * file manager answers, never a silent success.
    */
   auto reveal_path_in_file_manager(const String &path) -> Result<void>;
@@ -129,8 +127,8 @@ export namespace LaVista
   /**
    * @brief Open a URL / file with its OS default handler, from the foreground host.
    *
-   * Backs `INativeHostService.openExternal`. `ShellExecuteW` on win64, `open` on macOS,
-   * `xdg-open` on linux. Host-owned for the same foreground-activation reason as
+   * `ShellExecuteW` on win64, `open` on macOS,
+   * `xdg-open` on linux. Runs in-process for the same foreground reason as
    * `reveal_path_in_file_manager`. Fails with an honest message where no handler is available.
    */
   auto open_external_target(const String &target) -> Result<void>;
@@ -138,7 +136,7 @@ export namespace LaVista
   /**
    * @brief Move a file/folder to the OS trash (undo-able), from the foreground host.
    *
-   * Backs `INativeHostService.trash` / the workbench delete-to-trash path. Recycle Bin via
+   * Recycle Bin via
    * `SHFileOperationW(FO_DELETE | FOF_ALLOWUNDO)` on win64, `-[NSFileManager trashItemAtURL:]`
    * on macOS, `gio trash` on linux. The one member of the family whose result the caller
    * reports back, so it is synchronous; fails honestly where the trash operation is refused.
@@ -150,10 +148,9 @@ export namespace LaVista
    *
    * The one query the host should ask instead of `#if _WIN32`. Answers are honest about
    * the current seam: a capability that is a documented no-op or a loud failure on this
-   * platform returns `false` (e.g. `FileDragOut` on Linux, `BinaryPostTransport` on
-   * macOS, `OsColorSchemeEvents` off Windows). Compile-time per platform except
-   * `WindowRaise` (and `InputFocusQuery` under Wayland), which read the live display
-   * backend. See `docs/CONTRACT.md` for the per-capability contract and rationale.
+   * platform returns `false` (e.g. `BinaryPostTransport` on macOS, `PerWindowFrameTheme`
+   * on Linux). Compile-time per platform except `WindowRaise` on Linux, which reads the
+   * live display backend. See `docs/CONTRACT.md` for the per-capability contract and rationale.
    *
    * @param capability The capability to query.
    * @return True iff a real implementation exists and behaves on this platform/session.
@@ -627,7 +624,7 @@ export namespace LaVista
    * @param window Target window.
    * @param x,y Client coordinates for the synthesized drop.
    * @param paths Absolute OS paths (files and/or folders).
-   * @return The dispatched `shell.externalDrop` JSON payload on success (empty if nothing was
+   * @return The dispatched JSON payload on success (empty if nothing was
    *         dispatched — no resolver, empty input, or resolver rejection).
    *
    * @note Requires `LAVISTA_TEST_AFFORDANCES=1` (the default). When LaVista is built with the

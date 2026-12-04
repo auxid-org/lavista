@@ -40,7 +40,7 @@ module;
 #include <webview/webview.h>
 #undef WEBVIEW_HEADER
 
-#include <navigation_policy.hpp> // shared navigation policy; QA verdict binding (contract Phase 2b)
+#include <navigation_policy.hpp> // shared navigation policy; QA verdict binding
 
 // Scripted automation affordances (eval_window_script, inject_external_file_drop).
 // Declared unconditionally in the module interface; their implementations are
@@ -1081,7 +1081,7 @@ namespace LaVista
 
   namespace
   {
-    // Parses a CSS colour string as pushed by the workbench theme — "#rgb", "#rrggbb",
+    // Parses a CSS colour string as pushed by the page's theme — "#rgb", "#rrggbb",
     // "#rrggbbaa", or "rgb()/rgba()" — into 0xRRGGBB. Returns false if it cannot be parsed.
     auto parse_css_color_rgb(const String &in, u32 &out_rgb) -> bool
     {
@@ -1159,12 +1159,12 @@ namespace LaVista
       return fail("Window is null");
     }
 
-    // Record these colours for popup (floating-editor) title bars created later AND recolour
+    // Record these colours for popup title bars created later AND recolour
     // every already-open popup's bar live. Theme colours are app-wide, so sync unconditionally.
     _internal::platform_sync_popup_titlebar_theme(background, foreground, border);
 
     // Tint the native window frame/border to match the theme's title-bar background, so the OS
-    // border follows the workbench instead of staying its default (white) colour.
+    // border follows the page instead of staying its default (white) colour.
     u32 frame_rgb = 0;
     if (parse_css_color_rgb(background, frame_rgb))
     {
@@ -1464,7 +1464,7 @@ namespace LaVista
     //     element with no message at all -- previously logged as bare 'window error'.
     // Appending the filename/line, the failing element and the document URL is what
     // makes either one findable; a muted error at least names the document it
-    // happened in, which is how a floating window's flood was traced.
+    // happened in.
     try {
       var detail = (e && e.error && e.error.stack) || (e && e.message) || 'window error';
       var where = [];
@@ -1542,11 +1542,10 @@ namespace LaVista
     }
   } catch (_) {}
   var isCancellation = function(r){
-    // VS Code signals cancellation by rejecting with a "Canceled" sentinel
-    // (name/message 'Canceled', or a CancellationError). These fire in bulk
-    // during workbench shutdown and are expected control flow, not faults —
-    // the workbench itself swallows them via onUnexpectedError. Don't forward
-    // them as errors or the host log drowns in 'unhandledrejection: Canceled'.
+    // Some page frameworks signal cancellation by rejecting with a "Canceled"
+    // sentinel (name/message 'Canceled', or a CancellationError). These can fire
+    // in bulk during shutdown and are expected control flow, not faults. Don't
+    // forward them as errors or the host log drowns in 'unhandledrejection: Canceled'.
     return !!r && (r.name === 'Canceled' || r.name === 'CancellationError' || r.message === 'Canceled');
   };
   window.addEventListener('unhandledrejection', function(e){
@@ -1854,7 +1853,7 @@ namespace LaVista
       au::auxid::get_thread_logger().warn("LaVista: console forwarding unavailable: {}", console_result.unwrap_err());
     }
 
-    // Route window.open / target=_blank through the OS browser or the workbench opener instead
+    // Route window.open / target=_blank through the OS browser or a lavista-open-uri event instead
     // of letting WebView2 spawn a bare popup webview (see platform_install_new_window_handler).
     _internal::platform_install_new_window_handler(window);
 
@@ -1867,11 +1866,9 @@ namespace LaVista
     }
 
     {
-      // The handshake IS the bootstrap delivery (doc 03 / Axiom S2): it returns the
-      // host-assembled, host-validated bootstrap JSON, string-escaped so the SPA
-      // receives it as a string and runs the exact validator proven in conformance.
-      // An empty bootstrap (host misconfiguration) yields an empty string, which the
-      // SPA treats as a fatal bootstrap error — never a silent boot.
+      // The handshake delivers WindowCreateOptions.bootstrap_json to the page,
+      // string-escaped so the page receives it as a string and can validate it.
+      // An empty bootstrap yields an empty string.
       const String bootstrap_payload = options.bootstrap_json;
       auto handshake_bind = bind_window_function(
           window, "LaVista_Handshake", [bootstrap_payload](const String &) -> String {
@@ -1923,11 +1920,11 @@ namespace LaVista
     // the on-disk files being dragged, so the next native dragging session carries real file
     // references instead of a text promise (which Finder turns into a .textClipping holding
     // the path). macOS rewrites the WebKit pasteboard; win64 records the file for its served
-    // route; linux (contract Phase 4a) copies into a per-drag temp dir named by the payload's
+    // route; linux copies into a per-drag temp dir named by the payload's
     // leading nonce (`nonce\n<path>...`) and RETURNS the staged temp paths so the SPA's
     // text/uri-list points at a disposable copy, not the user's file. The binding resolves to
-    // the op's string payload on success (linux: newline-joined staged paths, the contract
-    // gate's source of truth; win64/mac: the input echoed) and to an empty string on failure.
+    // the op's string payload on success (linux: newline-joined staged paths;
+    // win64/mac: the input echoed) and to an empty string on failure.
     {
       auto stage_file_drag_bind = bind_window_function(
           window, "LaVista_StageFileDrag", [window](const String &req) -> String {
@@ -1941,7 +1938,7 @@ namespace LaVista
         return fail(std::move(stage_file_drag_bind.unwrap_err()));
       }
 
-      // Drag-out temp base directory (contract Phase 4a). The SPA queries this ONCE at startup
+      // Drag-out temp base directory. The SPA queries this ONCE at startup
       // and caches it, so during a later dragstart it can synchronously name the same file://
       // URIs that `LaVista_StageFileDrag` will populate under `<base>/lavista-dragout-<nonce>/...`
       // (there is no synchronous JS->host bridge on WebKitGTK to return them at drag time).
@@ -1977,13 +1974,11 @@ namespace LaVista
     }
 
 #if LAVISTA_TEST_AFFORDANCES
-    // QA-only: expose the shared navigation policy (contract Phase 2b) for the contract
-    // gate's DIRECT verdict assertions (contract.nav-policy). The full navigation stack
-    // (WebView2 NavigationStarting / WKNavigationDelegate / WebKitGTK decide-policy) cannot
-    // be driven synthetically, so the gate asserts against nav_policy::decide itself --
-    // through the SAME Context (this platform's SPA origin) the real hooks build, so the
-    // verdicts it checks are the verdicts the engine hooks act on. The real-gesture capture
-    // side stays a manual check ([contract:nav-policy]).
+    // Test-only: expose the shared navigation policy so tests can check verdicts directly.
+    // The full navigation stack (WebView2 NavigationStarting / WKNavigationDelegate /
+    // WebKitGTK decide-policy) cannot be driven synthetically, so this asks
+    // nav_policy::decide itself, through the SAME Context (this platform's SPA origin) the
+    // real hooks build.
     //
     // Input: `LaVista_EvaluateNavPolicy(encodeURIComponent("<kind>\n<url>"))` where kind is
     // "top" (top-level navigation) or "new" (window.open / new-window). Output: the verdict
@@ -2008,11 +2003,9 @@ namespace LaVista
       }
     }
 
-    // QA-only: expose the portable colour-scheme query (contract Phase 3b) for the contract
-    // gate's driven checks (contract.color-scheme-query and the flip test). This is the SAME
-    // op the host's ColorSchemeChanged listener calls to build the event payload, reading the
-    // same OS source the raise site watches, so a gate that flips the OS scheme can assert the
-    // query agrees with the event it just observed. Output: JSON `{"dark":bool,"highContrast":bool}`.
+    // Test-only: expose the portable colour-scheme query. It reads the same OS source the
+    // ColorSchemeChanged raise site watches, so a test that flips the OS scheme can check
+    // the query agrees with the event it just observed. Output: JSON `{"dark":bool,"highContrast":bool}`.
     {
       auto color_scheme_bind = bind_window_function(window, "LaVista_QueryColorScheme", [](const String &) -> String {
         const ColorScheme scheme = _internal::platform_query_color_scheme();
@@ -2049,7 +2042,7 @@ namespace LaVista
       {
         return fail(std::move(tb_res.unwrap_err()));
       }
-      // Record what a popup (floating-editor) window needs to build an identical host
+      // Record what a popup window needs to build an identical host
       // title bar (see platform_set_popup_titlebar_defaults / open_webview2_popup).
       _internal::platform_set_popup_titlebar_defaults(options.titlebar_theme, options.icon_path);
     }

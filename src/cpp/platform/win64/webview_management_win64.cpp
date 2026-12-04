@@ -27,7 +27,7 @@ module;
 #include <iterator>     // std::istreambuf_iterator (spa-intercept disk read)
 #include <mutex>        // drag-download staging (spa-serve __lavista_drag__ route)
 #include <string>
-#include <string_view>  // nav_policy::decide argument (contract Phase 2b)
+#include <string_view>  // nav_policy::decide argument
 #include <system_error> // std::error_code (temp-file cleanup)
 #include <vector>
 
@@ -50,7 +50,7 @@ module;
 #include <webview/webview.h>
 #undef WEBVIEW_HEADER
 
-#include <navigation_policy.hpp> // the single navigation-policy decision (contract Phase 2b)
+#include <navigation_policy.hpp> // the single navigation-policy decision
 
 module lavista.internal;
 
@@ -184,11 +184,10 @@ namespace LaVista::_internal
 
     // ---- WebView2 popup windows -------------------------------------------------------
     //
-    // Backs the SPA's `window.open('about:blank', ...)` — VS Code auxiliary (floating
-    // editor) windows. The popup is a plain resizable native window hosting a raw
+    // Backs the SPA's `window.open('about:blank', ...)`. The popup is a plain resizable native window hosting a raw
     // ICoreWebView2Controller created from the parent's environment; the new core webview
     // is handed back through put_NewWindow so window.open returns a live, same-origin
-    // WindowProxy the workbench can script.
+    // WindowProxy the page can script.
 
     // Context for the popup title-bar webview's host bindings (min/max/close/drag). Stored
     // inside PopupState (heap, stable address) so it outlives the webview's bind callbacks.
@@ -221,7 +220,7 @@ namespace LaVista::_internal
       u32 titlebar_reply_dispatches_pending{0};
     };
 
-    // Every live popup, so a workbench theme change can recolour all their title bars at once.
+    // Every live popup, so a theme change from the page can recolour all their title bars at once.
     // Registered at creation, removed in WM_DESTROY — all on the UI thread, so no locking.
     std::vector<PopupState *> g_popups;
 
@@ -239,21 +238,20 @@ namespace LaVista::_internal
     // that waits on a WebView2 completion, and WebView2 cannot deliver it while one of its
     // event callbacks is still on the stack -- the pump then never returns (captured live:
     // Invoke -> request_popup_destroy -> webview_unbind -> deplete_run_loop_event_queue ->
-    // GetMessageW, forever). That is the immortal floated-editor window, and interactions
+    // GetMessageW, forever). That is an immortal popup window, and interactions
     // stacked on the nested pump wedge every window on the shared UI thread. Same class of
     // rule as WM_LAVISTA_POPUP_INIT_TITLEBAR above.
     constexpr UINT WM_LAVISTA_POPUP_CLOSE_REQUESTED = WM_APP + 0x53;
 
     // Timer that force-destroys a popup if window.close() (fired on WM_CLOSE so the aux
     // window runs its unload lifecycle) never triggers WindowCloseRequested. ~700 ms is
-    // ample for the page's pagehide/unload to run and the workbench to release the float.
+    // ample for the page's pagehide/unload to run.
     constexpr UINT_PTR POPUP_CLOSE_FALLBACK_TIMER_ID = 0x11A;
     constexpr UINT POPUP_CLOSE_FALLBACK_TIMEOUT_MS = 700;
 
     // Height (device px) reserved at the top of a popup for the host-drawn title bar,
     // matching the main window's default titlebar_height_px. The requested content size
-    // sits below this strip. The title-bar webview itself is added in a later sprint;
-    // reserving the space now keeps popup geometry stable across that change.
+    // sits below this strip.
     constexpr int POPUP_TITLEBAR_HEIGHT_PX = 40;
 
     auto open_webview2_popup(Window parent, ICoreWebView2 *sender, ICoreWebView2NewWindowRequestedEventArgs *args)
@@ -578,7 +576,7 @@ namespace LaVista::_internal
       (void) webview_init(tb, DRAG_JS);
       (void) webview_eval(tb, DRAG_JS);
 
-      // Seed the current document title in case the workbench set it before the bar existed;
+      // Seed the current document title in case the page set it before the bar existed;
       // later changes arrive via PopupTitleChangedHandler.
       if (state->core != nullptr)
       {
@@ -680,9 +678,8 @@ namespace LaVista::_internal
         }
         case WM_CLOSE:
           // Route the native close (title-bar button, Alt+F4, OS close) through the page so the
-          // aux window runs its pagehide/unload lifecycle — the workbench moves/closes the floated
-          // editors, exactly as when the float is closed from VS Code's own UI (which also calls
-          // window.close()). The page's window.close() fires WindowCloseRequested →
+          // aux window runs its pagehide/unload lifecycle, exactly as when the page
+          // closes the popup itself with window.close(). The page's window.close() fires WindowCloseRequested →
           // PopupCloseRequestedHandler → request_popup_destroy. A watchdog timer requests the
           // same quiescent teardown if the page never closes (e.g. a hung renderer).
           if (state != nullptr && state->core != nullptr && !state->close_requested)
@@ -908,10 +905,9 @@ namespace LaVista::_internal
     /**
      * Handles WebView2 `NewWindowRequested` (window.open / target=_blank) -- this platform's
      * new-window engine hook. Defers to the one shared decision (nav_policy::decide,
-     * NavKind::NewWindow -- contract Phase 2b): a blank open becomes a real native window
+     * NavKind::NewWindow): a blank open becomes a real native window
      * (open_webview2_popup), web/mail links go to the OS default browser, and anything else
-     * is forwarded to the SPA as a `lavista-open-uri` event for the workbench to open (e.g.
-     * an editor tab). A bare WebView2 popup is never allowed.
+     * is forwarded to the SPA as a `lavista-open-uri` event for the page to handle. A bare WebView2 popup is never allowed.
      */
     class NewWindowRequestedHandler : public ICoreWebView2NewWindowRequestedEventHandler
     {
@@ -966,8 +962,7 @@ namespace LaVista::_internal
         switch (verdict)
         {
         case nav_policy::Verdict::OpenNativePopup:
-          // Blank popups back the SPA's window.open('about:blank') -- VS Code auxiliary
-          // (floating editor) windows. Host them in a real native window.
+          // Blank popups back the SPA's window.open('about:blank'). Host them in a real native window.
           if (have_uri)
           {
             CoTaskMemFree(uri);
@@ -1014,13 +1009,11 @@ namespace LaVista::_internal
      * Handles WebView2 `NavigationStarting` -- this platform's TOP-LEVEL (main-frame)
      * navigation hook. WebView2 raises this only for the main frame (iframe navigations
      * fire the separate FrameNavigationStarting, which is intentionally not hooked), so
-     * webview/media-preview iframes are unaffected. It defers to the same shared decision
-     * as every platform (nav_policy::decide, NavKind::TopLevel -- contract Phase 2b): the
-     * SPA's own origin, about:, and backend loopback asset routes proceed untouched;
+     * iframes are unaffected. It defers to the same shared decision
+     * as every platform (nav_policy::decide, NavKind::TopLevel): the
+     * SPA's own origin, about:, and the title bar's temp page proceed untouched;
      * external http(s)/mailto is cancelled and opened in the OS browser; a file:// (drop)
-     * navigation or an unknown scheme is cancelled outright. Before Phase 2b win64 had no
-     * top-level navigation policy at all (it relied on Chromium refusing file: from the
-     * https SPA origin); this makes the single model real on all three engines.
+     * navigation or an unknown scheme is cancelled outright.
      */
     class NavigationStartingHandler : public ICoreWebView2NavigationStartingEventHandler
     {
@@ -1079,7 +1072,7 @@ namespace LaVista::_internal
           break;
         case nav_policy::Verdict::AllowInPlace:
         default:
-          break; // proceed: the SPA origin, about:, and backend loopback routes
+          break; // proceed: the SPA origin, about:, and the title bar's temp page
         }
         CoTaskMemFree(uri);
         return S_OK;
@@ -1199,7 +1192,7 @@ namespace LaVista::_internal
 
         apply_popup_webview_settings(core, controller);
 
-        // Popups (floating-editor windows) are about:blank shells scripted by the
+        // Popups are about:blank shells scripted by the
         // opener; the stylesheets/fonts they clone reference the SPA origin, so
         // the popup webview must serve that origin the same way the main window
         // does. Pack mode -> register the pack handler on this core; disk/dev
@@ -1355,7 +1348,7 @@ namespace LaVista::_internal
                    SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 
       // Match the app's frame/caption theme (dark caption on Windows 10, exact
-      // workbench titleBar colours on Windows 11) instead of the stock white frame.
+      // title-bar colours on Windows 11) instead of the stock white frame.
       platform_apply_frame_theme_to_native_handle(hwnd);
 
       ICoreWebView2Deferral *deferral = nullptr;
@@ -1416,9 +1409,9 @@ namespace LaVista::_internal
     controller2->Release();
   }
 
-  // S5 3C (C4 carry): reject external OS drops on a webview. Applied to titlebar/chrome webviews
+  // Reject external OS drops on a webview. Applied to titlebar/chrome webviews
   // where no external-drop capture runs -- a file dropped on the title bar should be inert, not
-  // navigate the chrome page. The content webview keeps AllowExternalDrop=TRUE (approach e).
+  // navigate the chrome page. The content webview keeps AllowExternalDrop=TRUE.
   auto apply_webview2_no_external_drop(webview_t w) -> void
   {
     if (w == nullptr)
@@ -1442,14 +1435,13 @@ namespace LaVista::_internal
 
   namespace
   {
-    // External file drop (S4 3B, approach e). WebView2 keeps AllowExternalDrop=TRUE (default); the
+    // External file drop. WebView2 keeps AllowExternalDrop=TRUE (default); the
     // renderer intercepts the DOM drop (capture phase, external file drags only), preventDefaults it
     // (no SPA navigation), and re-posts the dropped items' File objects via
     // chrome.webview.postMessageWithAdditionalObjects. Here the host reads their real OS paths
     // (ICoreWebView2File::get_Path — works for files AND folders), hands the raw path list to the
-    // embedder's resolver (Axiom's resolve_external_drop: the doc 05 security matrix + the generated
-    // shell.externalDrop payload), and dispatches the resulting payload to the renderer as a
-    // lavista-external-drop CustomEvent, which reuses the existing workbench drop targets. Internal
+    // app's resolver (its own checks and payload format), and dispatches the resulting payload
+    // to the renderer as a lavista-external-drop CustomEvent. Internal
     // DND and text drags stay on the native DOM path (this only fires for external file drags).
     ExternalFileDropResolver g_external_file_drop_resolver;
 
@@ -1534,10 +1526,9 @@ namespace LaVista::_internal
           args2->Release();
         }
 
-        // Resolve host-side (security matrix + protocol payload) and dispatch to the renderer, which
-        // synthesizes the drop at (x,y) and reuses the existing workbench drop targets. The
-        // test-adapter injection (inject_external_file_drop) enters this SAME shared tail, so the
-        // gate exercises the identical resolver + dispatch, only skipping the DOM->get_Path hop.
+        // Resolve host-side (the app's resolver) and dispatch to the renderer as a
+        // lavista-external-drop event at (x,y). The test injection (inject_external_file_drop)
+        // enters this SAME shared tail, so tests exercise the identical resolver + dispatch, only skipping the DOM->get_Path hop.
         (void) resolve_and_dispatch_external_drop(webview_, x, y, paths);
         return S_OK;
       }
@@ -1680,14 +1671,14 @@ namespace LaVista::_internal
      * it. That is the mechanism working -- but it also drags Edge's entire download
      * experience into a native app: the Downloads flyout appears, a "download finished"
      * notification pops, and SmartScreen asks whether to keep a file the user already
-     * owns ("xmain.py could harm your device"). Dragging your own file out of your own
-     * editor should never produce a malware prompt.
+     * owns ("xmain.py could harm your device"). Dragging your own file out of a desktop
+     * app should never produce a malware prompt.
      *
      * Handling DownloadStarting and marking it Handled suppresses the default download
      * UI while the download itself still proceeds, which is exactly the split we want:
      * the file still lands where it was dropped, and none of the browser furniture shows.
      *
-     * Deliberately ALL downloads, not just the drag route. This is a native editor; there
+     * Deliberately ALL downloads, not just the drag route. This is a desktop app; there
      * is no lane in which Edge's download chrome is the right UI, and a future feature
      * that downloads something should present its own progress rather than inherit the
      * browser's.
@@ -1857,9 +1848,8 @@ namespace LaVista::_internal
   // Serves the SPA origin (https://lavista.bundle.invalid/*) from a COM
   // WebResourceRequested handler, registered with
   // AddWebResourceRequestedFilterWithRequestSourceKinds(SOURCE_KINDS_ALL) so
-  // worker-initiated fetches are intercepted too (the historical gap that
-  // SetVirtualHostNameToFolderMapping had; proven closed by the T2.1 gate,
-  // 2026-07-16). The handler serves the active embedded pack (active_bundle_pack)
+  // worker-initiated fetches are intercepted too (a gap
+  // SetVirtualHostNameToFolderMapping has). The handler serves the active embedded pack (active_bundle_pack)
   // when one is set, else falls back to reading `root_` off disk — the dev path
   // behind LAVISTA_WEBRESOURCE_INTERCEPT. Same vhost URL either way, so page
   // origin and Trusted Types are unchanged from the folder-mapping default.
@@ -1967,7 +1957,7 @@ namespace LaVista::_internal
     //
     // WebView2 promotes Chromium's DownloadURL DataTransfer type into a real
     // OLE file-drop source, but the drop-time fetch refuses a file:// URL from
-    // the https SPA origin (proven on .41: file:// -> dragend dropEffect
+    // the https SPA origin (tested: file:// -> dragend dropEffect
     // "none", nothing lands; the same drag with an https vhost URL -> Explorer
     // copies, and the fetch goes through THIS handler). So the SPA's drag-start
     // points DownloadURL at
@@ -1976,8 +1966,7 @@ namespace LaVista::_internal
     // serve. The URL never selects a path — it only has to MATCH the staged
     // basename — so this surface cannot read anything the user did not just
     // start dragging. Single file by Chromium's DownloadURL design (folders
-    // and multi-selections cannot ride it; upstream VS Code has the same
-    // limit).
+    // and multi-selections cannot ride it).
     std::mutex g_drag_download_mutex;
     std::wstring g_drag_download_path;     // full path of the staged file; empty = nothing staged
     std::wstring g_drag_download_basename; // its basename, matched against the request URL
@@ -1987,7 +1976,7 @@ namespace LaVista::_internal
     // Zero-copy read-only IStream over resident bytes (the embedded pack image,
     // which lives for the module lifetime). WebView2 may read it after Invoke
     // returns, so it is refcounted; the bytes never move. Avoids copying the
-    // multi-MB workbench chunk that SHCreateMemStream/HGLOBAL would incur.
+    // multi-MB script chunk that SHCreateMemStream/HGLOBAL would incur.
     class ResidentByteStream : public IStream
     {
       LONG ref_{1};
@@ -2335,7 +2324,7 @@ namespace LaVista::_internal
     // with the given disk fallback root ("" for pack-only serving).
     // Install the source-kinds-aware filter + a SPA handler on a borrowed core
     // (the caller keeps its reference). Used for both the main webview and popup
-    // (floating-editor) content cores.
+    // content cores.
     auto register_spa_handler_on_core(ICoreWebView2 *core, std::wstring disk_root) -> Result<void>
     {
       if (core == nullptr)
@@ -2484,7 +2473,7 @@ namespace LaVista::_internal
     }
     // win64 stages into the drag WebView2 already started (the __lavista_drag__ served
     // route), so there is no temp lane to report -- honour the Result<String> contract by
-    // echoing the caller's input unchanged (contract Phase 4a: only linux's return differs
+    // echoing the caller's input unchanged (only linux's return differs
     // from its input).
     return String(paths_utf8.data(), paths_utf8.size());
   }
@@ -2548,7 +2537,7 @@ namespace LaVista::_internal
     (void) core->add_NewWindowRequested(handler, &token); // WebView2 keeps its own ref until teardown
     handler->Release();
 
-    // Top-level navigation policy (contract Phase 2b): the second half of this platform's
+    // Top-level navigation policy: the second half of this platform's
     // navigation hook. NavigationStarting fires for the main frame only, so this governs
     // exactly the top-level navigations nav_policy::decide expects (iframe navigations fire
     // FrameNavigationStarting and are left to the engine).
@@ -2561,8 +2550,7 @@ namespace LaVista::_internal
   }
 
   // The SPA's stable origin: the WebView2 virtual host the bundle is served from. The
-  // shared navigation policy prefix-matches every "https://lavista.bundle.invalid/..." URL
-  // (boot, splash, Open Folder / Open Workspace re-navigations). (Contract Phase 2b.)
+  // shared navigation policy prefix-matches every "https://lavista.bundle.invalid/..." URL.
   auto platform_spa_origin_prefix() -> String
   {
     return String("https://") + SPA_VIRTUAL_HOST_NAME;
@@ -2614,9 +2602,8 @@ namespace LaVista::_internal
   }
 
   // Installed WebView2 runtime version (e.g. "119.0.2151.44"), for the host
-  // bootstrap's renderer.engineVersion. Static query — needs no webview instance.
-  // Empty on failure; the renderer runtime service supersedes this as the
-  // authoritative engine-facts source in a later sprint (doc 03 s4).
+  // app's diagnostics. Static query — needs no webview instance.
+  // Empty on failure.
   //
   // Resolved through GetProcAddress rather than the import lib: LaVista reaches
   // WebView2 via webview.h, which runtime-loads WebView2Loader.dll — the loader

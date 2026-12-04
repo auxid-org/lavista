@@ -50,7 +50,7 @@ module;
 #include <webview/webview.h>
 #undef WEBVIEW_HEADER
 
-#include <navigation_policy.hpp> // the single navigation-policy decision (contract Phase 2b)
+#include <navigation_policy.hpp> // the single navigation-policy decision
 
 module lavista.internal;
 
@@ -62,8 +62,8 @@ namespace LaVista::_internal
     // custom URI schemes can only be registered once per context. Keep the
     // callback process/context-wide, then recover the owning LaVista window from
     // the WebKitWebView that issued each request. This also keeps the callback
-    // from retaining a Window_T after that window (for example the startup
-    // splash) has been destroyed.
+    // from retaining a Window_T after that window (for example a short-lived
+    // startup window) has been destroyed.
     inline constexpr char LAVISTA_WINDOW_STATE_KEY[] = "lavista-window-state";
     inline constexpr char LAVISTA_URI_SCHEMES_REGISTERED_KEY[] = "lavista-uri-schemes-registered";
 
@@ -149,8 +149,7 @@ namespace LaVista::_internal
 
     // ---- Popup (auxiliary window) host state ---------------------------------------
     //
-    // Backs the SPA's window.open('about:blank') -- VS Code auxiliary (floating
-    // editor) windows. One record per live popup so a workbench theme change can
+    // Backs the SPA's window.open('about:blank'). One record per live popup so a theme change can
     // recolour every popup title bar at once and teardown stays ordered; the exact
     // peer of win64's PopupState/g_popups. Everything here runs on the GTK main
     // thread, so no locking.
@@ -277,11 +276,10 @@ namespace LaVista::_internal
       WebKitSettings *const settings = webkit_web_view_get_settings(webview);
       if (settings != nullptr)
       {
-        // The workbench's auxiliary (floating editor) windows arrive as
-        // window.open('about:blank') from an async continuation AFTER the drag
-        // gesture ends, so WebKitGTK's "only under a user gesture" default drops
-        // the open before the `create` signal ever fires -- tearing an editor out
-        // to the desktop did nothing on Linux. WebView2 and WKWebView route every
+        // A page may call window.open('about:blank') from an async continuation,
+        // e.g. AFTER a drag gesture ends, and WebKitGTK's "only under a user
+        // gesture" default drops such an open before the `create` signal ever
+        // fires. WebView2 and WKWebView route every
         // scripted open through the embedder unconditionally; opt WebKitGTK into
         // the same contract. Policy still lives in ONE place: the `create`
         // handler (on_webkit_create) decides what each open becomes.
@@ -302,20 +300,19 @@ namespace LaVista::_internal
 
       // Navigation policy. WebKitGTK's default action for an uncancelled external file
       // drop is to NAVIGATE the webview to the dropped file:// URI -- which replaces the
-      // whole workbench with a raw file rendering, unrecoverably (Chromium refuses file:
-      // top-level navigations from web origins, so upstream VS Code never needed a guard;
-      // WebKitGTK has no such rule for our app scheme). The same hole lets any
+      // whole page with a raw file rendering, unrecoverably (Chromium refuses file:
+      // top-level navigations from web origins; WebKitGTK has no such rule for our app
+      // scheme). The same hole lets any
       // page-initiated navigation escape the app. The decision itself lives in ONE place
-      // for all three platforms -- nav_policy::decide (contract Phase 2b); this hook only
+      // for all three platforms -- nav_policy::decide; this hook only
       // feeds it the URL and acts on the verdict. NEW_WINDOW_ACTION and RESPONSE decisions
       // fall through untouched so the `create` handler (on_webkit_create) keeps owning
-      // popups/aux windows.
+      // popups.
       //
       // Frame scoping: WebKitGTK raises decide-policy NAVIGATION_ACTION for the main frame
-      // AND subframes, and this hook governs both -- unchanged from before Phase 2b. That
-      // is safe because the shared policy allows exactly the origins a legitimate subframe
-      // uses (the SPA scheme, about:, and the backend loopback asset routes the media
-      // preview iframe loads); the win64/macOS hooks are main-frame-only by engine
+      // AND subframes, and this hook governs both. A subframe on the SPA's own origin or
+      // about: stays; anything else gets the same verdict a top-level navigation would. The
+      // win64/macOS hooks are main-frame-only by engine
       // mechanics, but the POLICY they consult is identical.
       g_signal_connect(webview, "decide-policy",
                        G_CALLBACK(+[](WebKitWebView *, WebKitPolicyDecision *decision,
@@ -354,7 +351,7 @@ namespace LaVista::_internal
     }
 
     // MIME type for an SPA bundle file, keyed on extension. WebKit is strict about the
-    // content type for module scripts and wasm, so cover everything the workbench ships.
+    // content type for module scripts and wasm, so cover everything a page is likely to ship.
     static auto spa_app_mime(const std::string &path) -> const char *
     {
       const auto dot = path.find_last_of('.');
@@ -539,10 +536,8 @@ namespace LaVista::_internal
      *   a script message the renderer already posted is delivered on a LATER
      *   main-context iteration -- ours, in platform_pump_events -- and the trampoline
      *   calls through a freed std::function: SIGSEGV with ip == the fault address
-     *   (0x90, 0x50, 0x0 across runs). That is the Linux endurance "bounded self-quit":
-     *   close a secondary window while its workbench is still talking over the bridge
-     *   and the whole process dies, every window, no save prompt. See
-     *   axiom-linux-endurance-plan (LE-1 mechanism, E-1 ruling, LE-2 fix).
+     *   (0x90, 0x50, 0x0 across runs). Close a secondary window while its page is still
+     *   talking over the bridge and the whole process dies, every window.
      *
      * Called for BOTH engines a LaVista window owns -- content and titlebar -- each
      * immediately before its own webview_destroy. */
@@ -623,7 +618,7 @@ namespace LaVista::_internal
      * real paths through a WebMessage round-trip. WebKitGTK is the opposite case: the
      * WebKitWebView is a plain GtkWidget in OUR process, so the host CAN own the drop --
      * and must, because WebKit's own default for an uncancelled external file drop is a
-     * top-level NAVIGATION to the dropped file:// URI, which replaces the workbench with
+     * top-level NAVIGATION to the dropped file:// URI, which replaces the page with
      * a raw file rendering (the reason linux_apply_native_app_webview_settings carries
      * the decide-policy allow-list).
      *
@@ -638,7 +633,7 @@ namespace LaVista::_internal
      *
      * GDK_DRAG_ENTER/LEAVE are crossing events, which GTK4 hands to every controller
      * regardless of phase, so the page does still observe the drag hovering -- harmless,
-     * and it keeps the workbench's own drag feedback alive. Measured on .42 with a genuine
+     * and it keeps the page's own drag feedback alive. Measured with a genuine
      * cross-process XDND drag: the page records dragenter/dragover but ZERO trusted `drop`,
      * while the same external process dragging plain TEXT to the same point records a
      * trusted `drop` exactly as before. That A/B is the proof the interception is real and
@@ -646,8 +641,7 @@ namespace LaVista::_internal
      *
      * It is deliberately narrow, so nothing else regresses:
      *   - gdk_drop_get_drag() is non-NULL only when the drag SOURCE is this process, i.e.
-     *     a WebKit-initiated in-app HTML5 drag (editor-to-editor tab DnD, explorer drags,
-     *     the floating-editor tear-out). Those are declined here and fall straight through
+     *     a WebKit-initiated in-app HTML5 drag. Those are declined here and fall straight through
      *     to WebKit's drop target exactly as before.
      *   - the target's GType is GDK_TYPE_FILE_LIST, so a plain-text drag from another
      *     application does not match its formats and is likewise declined (GTK4
@@ -657,18 +651,16 @@ namespace LaVista::_internal
      *     MOVE, so dropping a file in can never make the source file manager delete it.
      *
      * From there the flow is byte-identical to win64: raw OS paths ->
-     * resolve_and_dispatch_external_drop -> the embedder's resolve_external_drop (doc 05
-     * security matrix + validated shell.externalDrop payload) -> one lavista-external-drop
-     * CustomEvent, which the workbench contribution turns back into a synthetic drop over
-     * the existing Explorer/editor drop targets. */
+     * resolve_and_dispatch_external_drop -> the app's resolver (its own checks and payload)
+     * -> one lavista-external-drop CustomEvent to the page. */
 
-    // The embedder's security resolver (Axiom's resolve_external_drop). Registered once at
+    // The app's drop resolver. Registered once at
     // startup through LaVista::set_external_file_drop_resolver; the win64 global of the same
     // name in webview_management_win64.cpp is the reference.
     ExternalFileDropResolver g_external_file_drop_resolver;
 
     // GTK hands out filesystem paths in UTF-8; the resolver seam speaks std::wstring
-    // (4-byte UTF-32 here -- see axiom_external_drop_posix.cpp). A path that is not valid
+    // (4-byte UTF-32 here). A path that is not valid
     // UTF-8 cannot round-trip and is reported as unconvertible rather than mangled.
     static auto linux_path_to_wide(const char *utf8, std::wstring &out) -> bool
     {
@@ -698,9 +690,8 @@ namespace LaVista::_internal
 
     // Shared tail: run the embedder's resolver over the raw paths and dispatch the resulting
     // payload into `view`'s renderer as one lavista-external-drop CustomEvent. Keyed on the
-    // WebKitWebView rather than a Window_T so a popup (auxiliary/floating-editor window, which
-    // is not a Window_T) routes into ITS OWN document -- the workbench contribution registers
-    // the listener on the main window and every auxiliary window alike.
+    // WebKitWebView rather than a Window_T so a popup (which is not a Window_T) routes into ITS
+    // OWN document; a page can listen in the main window and in every popup alike.
     static auto linux_dispatch_external_drop(WebKitWebView *view, unsigned x, unsigned y,
                                              const std::vector<std::wstring> &paths) -> std::string
     {
@@ -741,19 +732,19 @@ namespace LaVista::_internal
       return payload;
     }
 
-    /* ---- Tear-out: the drag-end the page never receives -------------------------
+    /* ---- Drag ended outside: the drag-end the page never receives ----------------
      *
-     * Measured on .42 with a human dragging an editor tab out to the desktop: the page
-     * gets 3 dragstart and ZERO dragend. WebKitGTK simply does not deliver dragend when
-     * an HTML5 drag ends outside the window, and the workbench's entire tear-out path
-     * hangs off dragend -- so the handler never runs and no coordinate fix can matter.
+     * Measured with a person dragging an element out to the desktop: the page gets 3
+     * dragstart and ZERO dragend. WebKitGTK simply does not deliver dragend when an HTML5
+     * drag ends outside the window, so a page that reacts to a drag leaving the window
+     * never runs its handler and no coordinate fix can matter.
      *
      * The host can see what the page cannot. An in-app drag is a GdkDrag owned by this
      * process, and GDK reports its outcome directly:
      *   * released over something that took it   -> drop-performed, then dnd-finished
      *   * released over nothing at all           -> cancel(GDK_DRAG_CANCEL_NO_TARGET)
      *   * abandoned with Escape                  -> cancel(GDK_DRAG_CANCEL_USER_CANCELLED)
-     * NO_TARGET is precisely the tear-out gesture, and it is public GDK API rather than
+     * NO_TARGET is precisely a release outside every window, and it is public GDK API rather than
      * anything about WebKit's internals.
      *
      * This pass only LOGS. The premise -- that our capture-phase drop target sees the
@@ -777,8 +768,8 @@ namespace LaVista::_internal
      * somewhere other than this window.
      *
      * The page cannot work this out for itself -- it receives no dragend at all when a
-     * drag ends outside the window (measured: 3 dragstart, 0 dragend), which is why the
-     * workbench's tear-out never ran on this platform. The renderer half decides what to
+     * drag ends outside the window (measured: 3 dragstart, 0 dragend), so a page that relies
+     * on it never sees the drag end on this platform. The renderer half decides what to
      * do with it; the host's only claim is "ended, and not over you".
      */
     static auto linux_notify_drag_ended_outside(GtkWidget *webview_widget) -> void
@@ -793,7 +784,7 @@ namespace LaVista::_internal
       webkit_web_view_evaluate_javascript(WEBKIT_WEB_VIEW(webview_widget), NOTIFY_JS,
                                           static_cast<gssize>(std::strlen(NOTIFY_JS)), nullptr, nullptr, nullptr,
                                           nullptr, nullptr);
-      au::auxid::get_thread_logger().info("[tear-out] drag ended outside this window; notified the page");
+      au::auxid::get_thread_logger().info("[drag-out] drag ended outside this window; notified the page");
     }
 
     static constexpr const char *LAVISTA_WATCHED_DRAG_KEY = "lavista-watched-drag";
@@ -804,11 +795,11 @@ namespace LaVista::_internal
       {
         return;
       }
-      // The window the drag came from is the one that has to open the torn-out editor,
+      // The window the drag came from is the one that has to handle the drag ending outside,
       // and it is the one whose pointer state decides whether the drag ended elsewhere.
       g_object_set_data(G_OBJECT(drag), LAVISTA_DRAG_SOURCE_KEY, source_widget);
       // One connection per GdkDrag: `accept` is emitted repeatedly while the pointer
-      // moves over the widget, so without this the tear-out would fire once per motion
+      // moves over the widget, so without this the notification would fire once per motion
       // event instead of once per drag.
       if (g_object_get_data(G_OBJECT(drag), LAVISTA_WATCHED_DRAG_KEY) != nullptr)
       {
@@ -862,7 +853,7 @@ namespace LaVista::_internal
       }
       // A browser LINK drag also carries text/uri-list -- of an http(s) URI, not a file --
       // and the accept decision has to be made before the data can be read, so claiming it
-      // would silently make "drag a link into the editor" inert. Both engines tag such a
+      // would silently make "drag a link into the page" inert. Both engines tag such a
       // drag with a URL-specific type that no file manager offers; decline on that and the
       // link drag keeps WebKit's native DOM handling, as it does on Windows (where a link
       // arrives as CFSTR_INETURL, never CF_HDROP).
@@ -942,19 +933,19 @@ namespace LaVista::_internal
       return GDK_ACTION_COPY;
     }
 
-    /* Round 2 of the tear-out measurement.
+    /* Round 2 of the measurement.
      *
      * Round 1 established that the host learns every in-app drag's outcome, but that the
      * outcome alone does not identify the gesture: on this seat a desktop release, a drop
      * onto non-accepting window chrome, and an Escape ALL arrive as cancel(ERROR). Acting
-     * on cancel alone would open a floating window every time a drag is abandoned.
+     * on cancel alone would notify the page every time a drag is abandoned.
      *
      * Two candidate discriminators, both measured before either is trusted:
      *   * whether the pointer was over our webview when the drag ended -- from the drop
      *     target's own ENTER/LEAVE crossings, which need no global pointer position and
      *     are therefore available on Wayland (where there is none to be had);
      *   * whether Escape reached us at all, which is the only thing that separates
-     *     "abandoned" from "torn out" when the pointer is outside in both cases.
+     *     "abandoned" from "dropped outside" when the pointer is outside in both cases.
      */
     /* Round 2 measured zero crossings and zero Escapes, which killed both candidates:
      * a GtkDropTarget that DECLINES a drag is never sent its ENTER/LEAVE, and a
@@ -1045,7 +1036,7 @@ namespace LaVista::_internal
     }
     platform_sync_window_frame_from_native(window);
 
-    // While maximized, sync deliberately preserves the last floating bounds so
+    // While maximized, sync deliberately preserves the last restored bounds so
     // these retain the same restore semantics as Win32 WINDOWPLACEMENT.
     WindowPlacement placement;
     placement.x = window_ptr(window)->x;
@@ -1176,7 +1167,7 @@ namespace LaVista::_internal
 
       /* SPA bundle scheme: serve the embedded BundlePack in packaged builds or
        * the window's spa_bundle_dir during development. This keeps one stable
-       * secure origin while allowing ?folder=/?ws= startup navigation. */
+       * secure origin while allowing ?query startup navigation. */
       webkit_web_context_register_uri_scheme(
           context, SPA_APP_SCHEME,
           [](WebKitURISchemeRequest *request, gpointer) {
@@ -1248,8 +1239,8 @@ namespace LaVista::_internal
     }
 
     /* Promote the SPA scheme to a first-class web origin: a secure context (crypto.subtle,
-     * service workers) that is CORS-enabled (so the workbench can fetch/WebSocket the
-     * backend), matching the WebView2 https virtual host on Windows. */
+     * service workers) that is CORS-enabled (so the page can fetch/WebSocket local
+     * services), matching the WebView2 https virtual host on Windows. */
     if (WebKitSecurityManager *const security_manager = webkit_web_context_get_security_manager(context);
         security_manager != nullptr)
     {
@@ -1264,9 +1255,9 @@ namespace LaVista::_internal
     /* Native-app feel, mirroring the WebView2 settings on Windows (AreDefaultContextMenusEnabled
      * / beforeunload). WebKitGTK has no settings toggles for these, so we handle the signals:
      *  - context-menu: return TRUE to suppress WebKit's default (browser) menu so only the SPA's
-     *    own HTML context menu shows -- otherwise both stack (print/reload/... under Axiom's).
-     *  - script-dialog: auto-confirm the beforeunload prompt so opening another folder/workspace
-     *    (which re-navigates the lavista-app:// SPA with a new ?folder=) doesn't pop a
+     *    own HTML context menu shows -- otherwise both stack (print/reload/... under the page's).
+     *  - script-dialog: auto-confirm the beforeunload prompt so re-navigating the
+     *    lavista-app:// SPA (e.g. with a new ?query) doesn't pop a
      *    "Leave this page?" dialog. Other dialog types fall through to the default handler. */
     g_signal_connect(WEBKIT_WEB_VIEW(content_widget), "context-menu",
                      G_CALLBACK(+[](WebKitWebView *, WebKitContextMenu *, WebKitHitTestResult *, gpointer) -> gboolean {
@@ -1643,7 +1634,7 @@ namespace LaVista::_internal
     GtkWindow *const gtk_window = window_ptr(window)->platform.gtk_window;
     if (gtk_window_is_maximized(gtk_window))
     {
-      return; // retain the floating restore bounds while maximized
+      return; // retain the restored bounds while maximized
     }
 
     GtkWidget *const widget = GTK_WIDGET(gtk_window);
@@ -1828,7 +1819,7 @@ namespace LaVista::_internal
   {
     switch (capability)
     {
-    case Capability::FileDragOut:         return true;  // Phase 4a: stage_file_drag copies into a per-drag temp dir; SPA points text/uri-list there (a MOVE relocates only the disposable copy)
+    case Capability::FileDragOut:         return true;  // stage_file_drag copies into a per-drag temp dir; SPA points text/uri-list there (a MOVE relocates only the disposable copy)
     case Capability::BinaryPostTransport: return true;  // lavista-bin custom URI scheme handler
     case Capability::PerWindowFrameTheme: return false; // GTK offers only an app-wide dark preference, no per-window border
     case Capability::OsColorSchemeEvents: return true;  // org.freedesktop.appearance portal: SettingChanged raise + Read query (GtkSettings fallback)
@@ -1900,7 +1891,7 @@ namespace LaVista::_internal
 
   auto platform_query_color_scheme() -> ColorScheme
   {
-    // Query half of ColorSchemeChanged (contract Phase 3b). Reads the SAME source the raise
+    // Query half of ColorSchemeChanged. Reads the SAME source the raise
     // site (linux_connect_os_event_sources below) watches, so an event and the value the host
     // re-reads for it cannot disagree: the org.freedesktop.appearance settings portal where it
     // is reachable, GtkSettings otherwise. A portal-less session degrades honestly the way
@@ -1950,12 +1941,10 @@ namespace LaVista::_internal
     return scheme;
   }
 
-  // ---- Shell-integration op family (contract Phase 3b) ------------------------------------
-  // Moved verbatim below the seam from Axiom src/cpp/main.cpp's host `#else` (linux) block: the
-  // freedesktop shell verbs the host used to carry, now the linux arm of the universal family.
-  // Host-owned there, host-owned here (LaVista links into the foreground host) so the spawned
-  // file-manager / handler window wins the foreground-activation race. bool -> Result<void>:
-  // the only shape change, so an absent tool surfaces as an honest failure, not a bare false.
+  // ---- Shell-integration op family ------------------------------------
+  // The linux arm of the shell-integration family (freedesktop verbs). These run in the process
+  // that owns the window, so the spawned file-manager / handler window wins the
+  // foreground-activation race. An absent tool comes back as a failed Result.
 
   auto platform_reveal_path_in_file_manager(const String &path) -> Result<void>
   {
@@ -2092,10 +2081,10 @@ namespace LaVista::_internal
     notify_window_state_event(static_cast<Window>(user_data), 0 /* StateChanged */);
   }
 
-  /* ---- The three event kinds linux never raised (parity Finding 2) -----------------
+  /* ---- ColorSchemeChanged, Resumed and DisplayChanged on linux ---------------------
    *
-   * win64 raises all four from its WndProc; linux raised only StateChanged, so OS
-   * dark/light switching, wake-from-sleep and monitor changes were silently dead here.
+   * win64 raises all four event kinds from its WndProc; on linux StateChanged comes from
+   * the window, and these three need their own sources.
    *
    * Lifetime is the whole difficulty. GtkSettings is app-wide and the monitor list is
    * display-wide: both outlive any window, so a plain g_signal_connect would keep firing
@@ -2163,7 +2152,7 @@ namespace LaVista::_internal
 
   // Portal SettingChanged(namespace, key, value). The subscription is already filtered to the
   // org.freedesktop.appearance namespace via arg0; guard the key so an unrelated appearance
-  // setting does not spuriously wake the workbench theme. This is the source the query
+  // setting does not spuriously raise ColorSchemeChanged. This is the source the query
   // (platform_query_color_scheme) prefers, so the pair reads identically.
   static void linux_on_portal_setting_changed(GDBusConnection *, const gchar *, const gchar *, const gchar *,
                                               const gchar *, GVariant *parameters, gpointer gtk_window)
@@ -2220,7 +2209,7 @@ namespace LaVista::_internal
       }
     }
 
-    /* ColorSchemeChanged (contract Phase 3b -- both halves land together). The query
+    /* ColorSchemeChanged. The query
      * (platform_query_color_scheme) and this raise read the SAME source, so an event and the
      * value the host re-reads for it cannot disagree: the org.freedesktop.appearance settings
      * portal where a session bus + portal is reachable, GtkSettings otherwise. A portal-less
@@ -2380,10 +2369,10 @@ namespace LaVista::_internal
       return;
     }
 
-    // Axiom draws its own titlebar inside WebKit, so GTK has no native border
+    // LaVista draws its own titlebar inside WebKit, so GTK has no native border
     // equivalent to Windows' per-window DWMWA_BORDER_COLOR. GTK-owned surfaces
     // (dialogs, popovers, and any compositor-drawn CSD), however, should follow
-    // the workbench's light/dark choice. GtkSettings is display/application-wide
+    // the page's light/dark choice. GtkSettings is display/application-wide
     // rather than per-window; this is GTK's supported preference mechanism and
     // matches the app-wide theme contract used by LaVista's popup windows.
     GtkSettings *const settings = gtk_widget_get_settings(GTK_WIDGET(window_ptr(window)->platform.gtk_window));
@@ -2504,8 +2493,7 @@ namespace LaVista::_internal
     /* The titlebar engine registers `__webview__` on its own UserContentManager exactly
      * as the content engine does, so it carries the identical dangling-closure defect.
      * There is no separate prepare seam for it -- this function is where its
-     * webview_destroy lives -- so sever here, before anything else touches the widget.
-     * (E-1 ruling 1: both webviews, no bisect.) */
+     * webview_destroy lives -- so sever here, before anything else touches the widget. */
     linux_sever_webview_native_callbacks(window_ptr(window)->titlebar_webview, window);
 
     /* Remove the widget from our box before webview_destroy() unrefs it, otherwise the box would be left
@@ -2605,18 +2593,18 @@ namespace LaVista::_internal
     return id;
   }
 
-  /* ---- Drag-OUT temp-staging lane (contract Phase 4a) ---------------------------------
+  /* ---- Drag-OUT temp-staging lane ---------------------------------
    *
    * A host-side GtkDragSource was built for this and MEASURED not to work: WebKitGTK starts a
    * page-initiated drag inside the web process, so a controller on the content widget never
    * sees the gesture (its `prepare` never fired once). The page's OWN drag does reach the
    * desktop through `text/uri-list`, but a same-filesystem desktop drop picks MOVE and would
    * relocate the user's real file. The way through: hand the OS a URI that is NOT the
-   * workspace file. This lane COPIES each named path into a per-drag temp directory, and the
+   * user's file. This lane COPIES each named path into a per-drag temp directory, and the
    * SPA points `text/uri-list` there; a MOVE then relocates only the disposable copy.
    *
-   * Copy, not hardlink: Axiom saves in place (truncate, same inode -- see the workbench disk
-   * provider), so a hardlink would be silently rewritten by a later save; and a drag-out is a
+   * Copy, not hardlink: an app that saves in place (truncate, same inode) would silently
+   * rewrite a hardlink on a later save; and a drag-out is a
    * snapshot, not a live alias. Directories and cross-filesystem sources copy the same way
    * (directories cannot be hardlinked at all). The temp entry must OUTLIVE an async,
    * possibly out-of-process receiver, so its lifecycle is a reaper (linux_reap_drag_stage,
@@ -2696,8 +2684,7 @@ namespace LaVista::_internal
    * no synchronous JS->host bridge on WebKitGTK to return them), then fires this to populate
    * `<base>/lavista-dragout-<nonce>/<i>/<basename>` before the human completes the drop. Each
    * item is built in an `<i>.tmp` sibling and renamed to `<i>` so the URI target only ever
-   * appears complete. Returns the staged absolute paths (newline-separated) -- the source of
-   * truth the contract gate stats. */
+   * appears complete. Returns the staged absolute paths (newline-separated). */
   auto platform_stage_file_drag(Window, StringView payload) -> Result<String>
   {
     const std::string_view whole(payload.data(), payload.size());
@@ -2889,7 +2876,7 @@ namespace LaVista::_internal
   // ---- Popup (auxiliary window) hosting --------------------------------------------
   //
   // The Linux peer of win64's open_webview2_popup machinery: a frameless GtkWindow
-  // holding a vertical box -- host-drawn Axiom title bar strip (a lib webview, like the
+  // holding a vertical box -- host-drawn LaVista title bar strip (a lib webview, like the
   // main window's) on top, the related WebKit content view below.
 
   // Timeout that force-destroys a popup if the page never answers a native close
@@ -2971,9 +2958,8 @@ namespace LaVista::_internal
   }
 
   // Route a native close (titlebar button / Alt+F4 / WM close) through the page so the
-  // aux window runs its pagehide/unload lifecycle -- the workbench re-docks the floated
-  // editors, exactly as when the float is closed from VS Code's own UI (the win64
-  // WM_CLOSE idiom). webkit_web_view_try_close raises `close` once the page allows it;
+  // popup runs its pagehide/unload lifecycle, exactly as when the page closes itself
+  // with window.close() (the win64 WM_CLOSE idiom). webkit_web_view_try_close raises `close` once the page allows it;
   // the fallback timer force-destroys a popup whose renderer never answers.
   static auto linux_popup_request_close(LinuxPopupState *state) -> void
   {
@@ -3290,7 +3276,7 @@ namespace LaVista::_internal
     (void) webview_init(tb, DRAG_JS);
     (void) webview_eval(tb, DRAG_JS);
 
-    // Seed the current document title in case the workbench set it before the bar
+    // Seed the current document title in case the page set it before the bar
     // existed; later changes arrive via notify::title.
     if (state->content_webview != nullptr && WEBKIT_IS_WEB_VIEW(state->content_webview))
     {
@@ -3302,8 +3288,8 @@ namespace LaVista::_internal
    *
    * The "related view" relationship is load-bearing and not merely a
    * convenience: the new view must share the opener's web process for
-   * `window.opener` to survive, which is what makes the workbench's auxiliary
-   * windows usable. It is the exact peer of passing WebKit's supplied
+   * `window.opener` to survive, which is what lets the opener script its
+   * popups. It is the exact peer of passing WebKit's supplied
    * WKWebViewConfiguration through on darwin. */
   static auto linux_open_blank_popup(WebKitWebView *parent, Window opener) -> GtkWidget *
   {
@@ -3337,7 +3323,7 @@ namespace LaVista::_internal
     // Default content size 1024x768 (feature-string sizes land in ready-to-show); the
     // title-bar strip is host chrome above the content, so the window carries both.
     gtk_window_set_default_size(GTK_WINDOW(popup), 1024, 768 + LINUX_POPUP_TITLEBAR_HEIGHT_PX);
-    // Host-drawn chrome: no WM decorations -- the Axiom title bar prepended above the
+    // Host-drawn chrome: no WM decorations -- the LaVista title bar prepended above the
     // content is the window's caption, exactly like the main window and win64 popups.
     gtk_window_set_decorated(GTK_WINDOW(popup), FALSE);
 
@@ -3355,12 +3341,11 @@ namespace LaVista::_internal
 
     /* The same native-app pass as every LaVista webview: background colour, zoom lock,
      * and -- critically -- the decide-policy navigation allow-list, without which an
-     * uncancelled external file drop would navigate the popup off the workbench. */
+     * uncancelled external file drop would navigate the popup off its page. */
     linux_apply_native_app_webview_settings(child);
 
-    /* And the host-owned external drop itself, so a file dropped on a floating editor
-     * window lands in THAT window (the workbench contribution listens on every auxiliary
-     * window) instead of being inert -- the peer of win64 installing its WebMessage drop
+    /* And the host-owned external drop itself, so a file dropped on a popup
+     * lands in THAT window instead of being inert -- the peer of win64 installing its WebMessage drop
      * capture from apply_webview2_native_app_settings on popup content views. */
     linux_install_external_drop_target(child);
 
@@ -3482,10 +3467,10 @@ namespace LaVista::_internal
 
   // WebKitGTK "create" fires for window.open()/target=_blank. It is this platform's
   // new-window engine hook, and it defers to the one shared decision (nav_policy::decide,
-  // NavKind::NewWindow -- contract Phase 2b): blank opens (the SPA's
-  // window.open('about:blank'), i.e. the workbench's auxiliary windows) get a real native
+  // NavKind::NewWindow): blank opens (the SPA's
+  // window.open('about:blank')) get a real native
   // window; web/mail links go to the OS default handler; everything else is forwarded to
-  // the SPA as a `lavista-open-uri` event for the workbench to open (e.g. an editor tab).
+  // the SPA as a `lavista-open-uri` event for the page to handle.
   // Only a bare, unparented popup webview is ever refused.
   static auto on_webkit_create(WebKitWebView *parent, WebKitNavigationAction *navigation_action, gpointer user_data)
       -> GtkWidget *
@@ -3500,9 +3485,7 @@ namespace LaVista::_internal
     switch (nav_policy::decide(ctx, nav_policy::NavKind::NewWindow, url_view))
     {
     case nav_policy::Verdict::OpenNativePopup:
-      // Previously a nullptr return here made window.open() answer null and the workbench
-      // report "Unable to open a new window" -- the reason editor tab tear-out and the
-      // Process Explorer never worked on this platform.
+      // A nullptr return here would make window.open() answer null.
       return linux_open_blank_popup(parent, window);
     case nav_policy::Verdict::OpenOsBrowser:
       (void) g_app_info_launch_default_for_uri(uri, nullptr, nullptr); // best-effort, like ShellExecute
@@ -3510,7 +3493,7 @@ namespace LaVista::_internal
     case nav_policy::Verdict::DispatchOpenUri:
       if (uri != nullptr && window != nullptr && window_ptr(window)->webview != nullptr)
       {
-        // Forward to the workbench opener via a CustomEvent (URI percent-encoded so the
+        // Forward to the page via a CustomEvent (URI percent-encoded so the
         // decodeURIComponent on the SPA side reconstructs it), matching the other platforms.
         gchar *const encoded = g_uri_escape_string(uri, nullptr, FALSE);
         if (encoded != nullptr)
@@ -3558,8 +3541,7 @@ namespace LaVista::_internal
   }
 
   // The SPA's stable origin: the registered secure app scheme (with "//"), so the shared
-  // navigation policy prefix-matches every "lavista-app://bundle/..." URL -- boot, splash,
-  // and the Open Folder / Open Workspace re-navigations. (Contract Phase 2b.)
+  // navigation policy prefix-matches every "lavista-app://bundle/..." URL.
   auto platform_spa_origin_prefix() -> String
   {
     return String(SPA_APP_SCHEME) + "://";

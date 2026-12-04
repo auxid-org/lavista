@@ -37,7 +37,7 @@ namespace LaVista::_internal
     // Serve the bundle over the custom lavista-app URI scheme (registered at window
     // creation in window_platform_linux) instead of inlining via file://, so the SPA
     // loads from a stable secure origin and the navigation carries the query string
-    // (folder=/ws=) the workbench reads at boot. For development the handler reads
+    // the page reads at boot. For development the handler reads
     // spa_bundle_dir; packaged builds read the active in-memory BundlePack.
     window_ptr(window)->spa_bundle_dir = bundle_dir_abs;
 

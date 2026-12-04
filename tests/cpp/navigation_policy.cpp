@@ -103,14 +103,14 @@ namespace
     {
       const np::Context ctx{"https://lavista.bundle.invalid"};
 
-      // AllowInPlace: SPA origin (exact, path, query, hash) + titlebar + backend asset + about:blank + empty
+      // AllowInPlace: SPA origin (exact, path, query, hash) + titlebar + about:blank + empty
       if (!check_verdict(ctx, np::NavKind::TopLevel, "https://lavista.bundle.invalid", np::Verdict::AllowInPlace,
                          "win64 bare origin"))
         return false;
       if (!check_verdict(ctx, np::NavKind::TopLevel, "https://lavista.bundle.invalid/index.html",
                          np::Verdict::AllowInPlace, "win64 origin + path"))
         return false;
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "https://lavista.bundle.invalid?folder=C%3A%5Cwork",
+      if (!check_verdict(ctx, np::NavKind::TopLevel, "https://lavista.bundle.invalid?file=C%3A%5Cnotes.txt",
                          np::Verdict::AllowInPlace, "win64 origin + query"))
         return false;
       if (!check_verdict(ctx, np::NavKind::TopLevel, "https://lavista.bundle.invalid#main", np::Verdict::AllowInPlace,
@@ -153,7 +153,7 @@ namespace
         return false;
 
       // DispatchOpenUri
-      if (!check_verdict(ctx, np::NavKind::NewWindow, "axiom://open/readme.md", np::Verdict::DispatchOpenUri,
+      if (!check_verdict(ctx, np::NavKind::NewWindow, "myapp://open/readme.md", np::Verdict::DispatchOpenUri,
                          "win64 new-window custom URI"))
         return false;
       if (!check_verdict(ctx, np::NavKind::NewWindow, "file:///C:/work/file.txt", np::Verdict::DispatchOpenUri,
@@ -175,7 +175,7 @@ namespace
       if (!check_verdict(ctx, np::NavKind::TopLevel, "lavista-app://bundle", np::Verdict::AllowInPlace,
                          "linux origin bare"))
         return false;
-      if (!check_verdict(ctx, np::NavKind::TopLevel, "lavista-app://bundle/index.html?folder=/home/u/ws",
+      if (!check_verdict(ctx, np::NavKind::TopLevel, "lavista-app://bundle/index.html?file=/home/u/notes.txt",
                          np::Verdict::AllowInPlace, "linux origin path+query"))
         return false;
       if (!check_verdict(ctx, np::NavKind::TopLevel, "about:blank", np::Verdict::AllowInPlace,
@@ -207,7 +207,7 @@ namespace
       if (!check_verdict(ctx, np::NavKind::NewWindow, "lavista-app://bundle/doc", np::Verdict::DispatchOpenUri,
                          "linux new-window app URI"))
         return false;
-      if (!check_verdict(ctx, np::NavKind::NewWindow, "vscode-file://vscode-app/index.html",
+      if (!check_verdict(ctx, np::NavKind::NewWindow, "myapp-file://app/index.html",
                          np::Verdict::DispatchOpenUri, "linux new-window custom URI"))
         return false;
 
@@ -260,7 +260,7 @@ namespace
         return false;
 
       // DispatchOpenUri
-      if (!check_verdict(ctx, np::NavKind::NewWindow, "axiom://workspace", np::Verdict::DispatchOpenUri,
+      if (!check_verdict(ctx, np::NavKind::NewWindow, "myapp://workspace", np::Verdict::DispatchOpenUri,
                          "macos new-window custom URI"))
         return false;
 
@@ -306,13 +306,12 @@ namespace
     auto decide_loopback_is_external() -> bool
     {
       // LaVista has no loopback routes of its own on Windows or Linux: a loopback URL that is not the
-      // SPA's origin is a web page like any other and leaves for the OS browser. (Axiom's old
-      // /_axiom_webview/ and /_axiom_file/ routes used to stay in the window; they are gone.)
+      // SPA's origin is a web page like any other and leaves for the OS browser.
       const np::Context ctx{"lavista-app://"};
-      return check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:50001/_axiom_webview/index.html",
-                           np::Verdict::OpenOsBrowser, "old Axiom webview route") &&
-             check_verdict(ctx, np::NavKind::TopLevel, "http://localhost:50001/_axiom_file/img/logo.png",
-                           np::Verdict::OpenOsBrowser, "old Axiom file route") &&
+      return check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:50001/_app/index.html",
+                           np::Verdict::OpenOsBrowser, "loopback page with a path") &&
+             check_verdict(ctx, np::NavKind::TopLevel, "http://localhost:50001/_files/img/logo.png",
+                           np::Verdict::OpenOsBrowser, "loopback asset") &&
              check_verdict(ctx, np::NavKind::TopLevel, "http://127.0.0.1:8080/index.html", np::Verdict::OpenOsBrowser,
                            "any loopback page") &&
              check_verdict(ctx, np::NavKind::NewWindow, "http://localhost:3000/", np::Verdict::OpenOsBrowser,

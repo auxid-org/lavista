@@ -40,14 +40,9 @@ function init() {
   if (initialized) return;
   initialized = true;
 
-  // NOTE: the LaVista_Handshake is NOT called here. In Axiom the handshake is a
-  // MANDATORY host contract owned by the bootstrap gate
-  // (frontend/src/vs/platform/lavistaHost/browser/axiomBootstrap.ts), which
-  // awaits it and validates the returned bootstrap BEFORE the workbench graph
-  // (and therefore this module) loads. A missing/invalid handshake stops the
-  // boot at a branded surface — it never log-and-continues into a booted
-  // workbench. This init only wires the binary-data channel, which runs after a
-  // successful handshake by construction.
+  // NOTE: LaVista_Handshake is not called here. The app's page calls it (and
+  // checks what it returns) before it loads this module; this init only wires
+  // the binary-data channel.
 
   // Windows: WebView2 shared buffer
   if (typeof window.chrome !== 'undefined' && window.chrome.webview) {
