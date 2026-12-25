@@ -86,7 +86,7 @@ export namespace LaVista
     }
 
   private:
-    Option<Arc<Function<auto(Args...)->R>>> m_function;
+    Option<au::Arc<Function<auto(Args...)->R>>> m_function;
   };
 
   struct BindingContext_T
