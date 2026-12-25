@@ -595,6 +595,55 @@ export namespace LaVista
     /// Empty if either size is.
     [[nodiscard]] auto resize_nearest(const RgbaImage &image, i32 width, i32 height) -> RgbaImage;
 
+    // ---- page_scripts.cpp -------------------------------------------------
+
+    /// See json_escape_for_string_literal.
+    [[nodiscard]] auto json_string(StringView raw) -> String;
+
+    /// The HTML as it is if it is a whole document, and else a document with it as the body.
+    [[nodiscard]] auto titlebar_page(const String &html) -> String;
+
+    /// Sends what the page writes to its console to __lavista_console_sink.
+    [[nodiscard]] auto console_forward_script() -> String;
+
+    /// Drags the window by a part of the page. Running it again only changes the part.
+    [[nodiscard]] auto drag_script(const WindowDragStripOptions &options) -> String;
+    [[nodiscard]] auto drag_region_script(const WindowDragStripOptions &options) -> String;
+
+    [[nodiscard]] auto titlebar_theme_script(StringView background, StringView text, StringView border) -> String;
+    [[nodiscard]] auto titlebar_title_script(StringView title) -> String;
+
+    /// The detail is JSON that the app vouches for. Empty is null.
+    [[nodiscard]] auto dispatch_event_script(StringView name, StringView detail_json) -> String;
+
+    /// "#rgb", "#rrggbb", "#rrggbbaa", "rgb()" or "rgba()", as 0xRRGGBB.
+    [[nodiscard]] auto parse_css_color(StringView css) -> Option<u32>;
+    [[nodiscard]] auto is_dark_color(u32 rgb) -> bool;
+
+    [[nodiscard]] auto percent_decode(StringView text) -> String;
+
+    /// The first string of a request such as ["a%20b"], decoded. The page encodes it, so it has no quotes inside.
+    [[nodiscard]] auto first_string_argument(StringView request) -> String;
+
+    /// Extensions and scripts can log anything, and the log is kept. So this cuts long messages, and hides the values
+    /// of keys that look like credentials. It is a second line of defence: it cannot know every secret.
+    [[nodiscard]] auto redact_secrets(StringView message) -> String;
+
+    enum class ConsoleLevel : u8
+    {
+      Info,
+      Warning,
+      Error,
+    };
+
+    struct ConsoleLine
+    {
+      ConsoleLevel level = ConsoleLevel::Info;
+      String text; // Without secrets.
+    };
+
+    [[nodiscard]] auto parse_console_line(StringView request) -> ConsoleLine;
+
     // ---- page_files.cpp ---------------------------------------------------
 
     // Writes html_document to a temp file and navigates `w` to it. When `window` is non-null the

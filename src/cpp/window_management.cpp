@@ -24,10 +24,7 @@ module;
 
 #include <auxid/macros.hpp>
 
-#include <cctype>
 #include <chrono>
-#include <cstdint>
-#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -56,6 +53,9 @@ module lavista;
 
 import lavista.internal;
 
+AU_PROFILE(trusted, "drives the webview, a C library, through raw handles, and takes a window apart in steps that "
+                    "callbacks of the webview confirm. The text it sends and reads is in page_scripts.cpp");
+
 namespace LaVista
 {
   namespace
@@ -63,59 +63,6 @@ namespace LaVista
     // Owns the parsed embedded-bundle index for the app's lifetime; the process-
     // global active_bundle_pack points into it. One SPA pack per process.
     Box<_internal::BundlePack> g_owned_bundle_pack{nullptr};
-
-    auto tag_name_case_insensitive(StringView s, usize i, const char *tag_lower) -> bool
-    {
-      for (usize k = 0; tag_lower[k] != '\0'; ++k)
-      {
-        if (i + k >= s.size())
-        {
-          return false;
-        }
-        const char c = s[i + k];
-        const char e = tag_lower[k];
-        const char cl = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-        if (cl != e)
-        {
-          return false;
-        }
-      }
-      return true;
-    }
-
-    auto looks_like_full_html_document(StringView s) -> bool
-    {
-      usize i = 0;
-      while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i])))
-      {
-        ++i;
-      }
-      if (i >= s.size() || s[i] != '<')
-      {
-        return false;
-      }
-      if (tag_name_case_insensitive(s, i + 1, "html"))
-      {
-        return true;
-      }
-      if (i + 9 <= s.size() && tag_name_case_insensitive(s, i + 1, "!doctype"))
-      {
-        return true;
-      }
-      return false;
-    }
-
-    auto wrap_titlebar_html_body(const String &html) -> String
-    {
-      if (looks_like_full_html_document(StringView(html.c_str())))
-      {
-        return html.clone();
-      }
-      return String("<!DOCTYPE html><html><head><meta charset=\"utf-8\"/>"
-                    "<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;}"
-                    "</style></head><body>") +
-             html + "</body></html>";
-    }
 
     auto unbind_if_present(webview_t w, const char *name) -> Result<void>
     {
@@ -473,25 +420,6 @@ namespace LaVista
     return valid_pct || valid_px || o.end_x_px >= 0 || o.end_y_px >= 0;
   }
 
-  static auto format_drag_strip_eval_assign(const WindowDragStripOptions &o) -> String
-  {
-    char buf[512];
-    std::snprintf(buf, sizeof(buf),
-                  "if(!window.__lavistaDragStrip)window.__lavistaDragStrip={};"
-                  "window.__lavistaDragStrip.sx=%.9g;"
-                  "window.__lavistaDragStrip.sy=%.9g;"
-                  "window.__lavistaDragStrip.ex=%.9g;"
-                  "window.__lavistaDragStrip.ey=%.9g;"
-                  "window.__lavistaDragStrip.spx=%d;"
-                  "window.__lavistaDragStrip.spy=%d;"
-                  "window.__lavistaDragStrip.epx=%d;"
-                  "window.__lavistaDragStrip.epy=%d;",
-                  static_cast<double>(o.start_x_percentage), static_cast<double>(o.start_y_percentage),
-                  static_cast<double>(o.end_x_percentage), static_cast<double>(o.end_y_percentage), o.start_x_px,
-                  o.start_y_px, o.end_x_px, o.end_y_px);
-    return String(buf);
-  }
-
   static auto configure_movable_drag_strip(Window window, webview_t target, const WindowDragStripOptions &opts,
                                            bool *installed_flag, Box<_internal::DragBindCtx> &ctx_storage)
       -> Result<void>
@@ -549,34 +477,14 @@ namespace LaVista
       return fail(std::move(binding_error));
     }
 
-    char init_buf[1152];
-    std::snprintf(init_buf, sizeof(init_buf),
-                  "(function(){"
-                  "window.__lavistaDragStrip={sx:%.9g,sy:%.9g,ex:%.9g,ey:%.9g,spx:%d,spy:%d,epx:%d,epy:%d};"
-                  "if(window.__lavistaDragMouseDownInstalled)return;"
-                  "window.__lavistaDragMouseDownInstalled=true;"
-                  "document.addEventListener('mousedown',function(e){"
-                  "var o=window.__lavistaDragStrip;if(!o)return;"
-                  "if(e.target.closest('button,a,[data-lavista-no-drag]'))return;"
-                  "var w=window.innerWidth,h=window.innerHeight;"
-                  "var left=o.spx>=0?o.spx:w*o.sx/100.0;"
-                  "var top=o.spy>=0?o.spy:h*o.sy/100.0;"
-                  "var right=o.epx>=0?o.epx:w*o.ex/100.0;"
-                  "var bottom=o.epy>=0?o.epy:h*o.ey/100.0;"
-                  "if(e.button===0&&e.clientX>=left&&e.clientX<right&&e.clientY>=top&&e.clientY<bottom){"
-                  "if(window.startWindowDrag)window.startWindowDrag();}"
-                  "},true);"
-                  "})();",
-                  static_cast<double>(opts.start_x_percentage), static_cast<double>(opts.start_y_percentage),
-                  static_cast<double>(opts.end_x_percentage), static_cast<double>(opts.end_y_percentage),
-                  opts.start_x_px, opts.start_y_px, opts.end_x_px, opts.end_y_px);
+    const String script = _internal::drag_script(opts);
 
     /* webview_init only registers scripts via AddScriptToExecuteOnDocumentCreated (WebView2) /
      * WebKitUserScript (GTK) for *future* navigations. The titlebar/content page is already loaded by the time we
      * get here, so without also evaluating the script on the current page the mousedown listener is never
      * installed — leaving `window.startWindowDrag()` reachable but never called. The script is idempotent
      * (guarded by `__lavistaDragMouseDownInstalled`), so it is safe to run via both channels. */
-    auto init_result = _internal::webview_error_to_result(webview_init(target, init_buf), "webview_init(drag-strip)");
+    auto init_result = _internal::webview_error_to_result(webview_init(target, script.c_str()), "webview_init(drag-strip)");
     if (init_result.is_err())
     {
       auto init_error = std::move(init_result.unwrap_err());
@@ -590,7 +498,7 @@ namespace LaVista
       return fail(std::move(init_error));
     }
 
-    auto eval_result = _internal::webview_error_to_result(webview_eval(target, init_buf), "webview_eval(drag-strip)");
+    auto eval_result = _internal::webview_error_to_result(webview_eval(target, script.c_str()), "webview_eval(drag-strip)");
     if (eval_result.is_err())
     {
       auto eval_error = std::move(eval_result.unwrap_err());
@@ -613,7 +521,7 @@ namespace LaVista
 
   static auto update_drag_strip_eval(Window window, const WindowDragStripOptions &opts) -> Result<void>
   {
-    const String js = format_drag_strip_eval_assign(opts);
+    const String js = _internal::drag_region_script(opts);
     return _internal::webview_error_to_result(webview_eval(window_ptr(window)->webview, js.c_str()),
                                               "webview_eval(drag-strip)");
   }
@@ -1002,7 +910,7 @@ namespace LaVista
       }
     }
 
-    const String doc = wrap_titlebar_html_body(html);
+    const String doc = _internal::titlebar_page(html);
     // Pass out_temp_path explicitly: Clang's C++20 modules do not honor a
     // default argument declared in an imported module interface at the call
     // site, so omitting it emits a 3-arg call that fails to link against the
@@ -1079,78 +987,6 @@ namespace LaVista
     return {};
   }
 
-  namespace
-  {
-    // Parses a CSS colour string as pushed by the page's theme — "#rgb", "#rrggbb",
-    // "#rrggbbaa", or "rgb()/rgba()" — into 0xRRGGBB. Returns false if it cannot be parsed.
-    auto parse_css_color_rgb(const String &in, u32 &out_rgb) -> bool
-    {
-      auto hex_digit = [](char c, int &v) -> bool {
-        if (c >= '0' && c <= '9') { v = c - '0'; return true; }
-        if (c >= 'a' && c <= 'f') { v = c - 'a' + 10; return true; }
-        if (c >= 'A' && c <= 'F') { v = c - 'A' + 10; return true; }
-        return false;
-      };
-
-      const char *const p = in.c_str();
-      const usize n = in.size();
-      usize i = 0;
-      while (i < n && (p[i] == ' ' || p[i] == '\t')) { ++i; }
-      if (i >= n) { return false; }
-
-      if (p[i] == '#')
-      {
-        ++i;
-        int d[8] = {0};
-        usize count = 0;
-        while (i < n && count < 8 && hex_digit(p[i], d[count])) { ++i; ++count; }
-        if (count >= 6)
-        {
-          const u32 r = static_cast<u32>(d[0] * 16 + d[1]);
-          const u32 g = static_cast<u32>(d[2] * 16 + d[3]);
-          const u32 b = static_cast<u32>(d[4] * 16 + d[5]);
-          out_rgb = (r << 16) | (g << 8) | b;
-          return true;
-        }
-        if (count >= 3) // shorthand #rgb -> #rrggbb
-        {
-          const u32 r = static_cast<u32>(d[0] * 16 + d[0]);
-          const u32 g = static_cast<u32>(d[1] * 16 + d[1]);
-          const u32 b = static_cast<u32>(d[2] * 16 + d[2]);
-          out_rgb = (r << 16) | (g << 8) | b;
-          return true;
-        }
-        return false;
-      }
-
-      // rgb(...) / rgba(...): read the first three integer components.
-      while (i < n && p[i] != '(') { ++i; }
-      if (i >= n) { return false; }
-      ++i;
-      u32 comps[3] = {0, 0, 0};
-      for (int c = 0; c < 3; ++c)
-      {
-        while (i < n && (p[i] == ' ' || p[i] == ',')) { ++i; }
-        bool any = false;
-        int val = 0;
-        while (i < n && p[i] >= '0' && p[i] <= '9') { val = val * 10 + (p[i] - '0'); any = true; ++i; }
-        if (!any) { return false; }
-        comps[c] = static_cast<u32>(val > 255 ? 255 : val);
-      }
-      out_rgb = (comps[0] << 16) | (comps[1] << 8) | comps[2];
-      return true;
-    }
-
-    // Rec. 601 luma; the frame is "dark" when the colour sits closer to black than white.
-    auto color_is_dark(u32 rgb) -> bool
-    {
-      const u32 r = (rgb >> 16) & 0xFFu;
-      const u32 g = (rgb >> 8) & 0xFFu;
-      const u32 b = rgb & 0xFFu;
-      return (r * 299u + g * 587u + b * 114u) / 1000u < 128u;
-    }
-  } // namespace
-
   auto set_titlebar_theme(Window window, const String &background, const String &foreground, const String &border)
       -> Result<void>
   {
@@ -1165,10 +1001,9 @@ namespace LaVista
 
     // Tint the native window frame/border to match the theme's title-bar background, so the OS
     // border follows the page instead of staying its default (white) colour.
-    u32 frame_rgb = 0;
-    if (parse_css_color_rgb(background, frame_rgb))
+    if (const Option<u32> rgb = _internal::parse_css_color(background); rgb.has_value())
     {
-      _internal::platform_apply_window_frame_theme(window, color_is_dark(frame_rgb), frame_rgb);
+      _internal::platform_apply_window_frame_theme(window, _internal::is_dark_color(*rgb), *rgb);
     }
 
     // No host title bar attached (e.g. it was cleared via set_window_titlebar): nothing to recolour.
@@ -1177,385 +1012,10 @@ namespace LaVista
       return {};
     }
 
-    // Each colour is embedded as a JSON string literal (already quoted + escaped) and assigned via setProperty,
-    // so the value can only ever land as a CSS custom-property value — it cannot break out of the assignment.
-    // Empty colours stringify to "" which is falsy, so `set` skips them and leaves the current value intact.
-    const String bg = json_escape_for_string_literal(StringView(background.c_str(), background.size()));
-    const String fg = json_escape_for_string_literal(StringView(foreground.c_str(), foreground.size()));
-    const String bd = json_escape_for_string_literal(StringView(border.c_str(), border.size()));
-
-    String js;
-    js.reserve(bg.size() + fg.size() + bd.size() + 256);
-    js += "(function(){var r=document.querySelector('.lavista-tb-root');if(!r)return;"
-          "var s=function(k,v){if(v)r.style.setProperty(k,v);};"
-          "s('--tb-bg',";
-    js += bg;
-    js += ");s('--tb-fg',";
-    js += fg;
-    js += ");s('--tb-fg-title',";
-    js += fg;
-    js += ");s('--tb-border',";
-    js += bd;
-    js += ");})();";
-
+    const String js = _internal::titlebar_theme_script(background, foreground, border);
     return _internal::webview_error_to_result(webview_eval(window_ptr(window)->titlebar_webview, js.c_str()),
                                               "webview_eval(titlebar theme)");
   }
-
-  static auto percent_decode(const String &in) -> String
-  {
-    auto hex = [](char ch) -> int {
-      if (ch >= '0' && ch <= '9')
-      {
-        return ch - '0';
-      }
-      if (ch >= 'a' && ch <= 'f')
-      {
-        return ch - 'a' + 10;
-      }
-      if (ch >= 'A' && ch <= 'F')
-      {
-        return ch - 'A' + 10;
-      }
-      return -1;
-    };
-    String out;
-    const char *p = in.c_str();
-    const usize n = in.size();
-    for (usize i = 0; i < n; ++i)
-    {
-      if (p[i] == '%' && i + 2 < n)
-      {
-        const int hi = hex(p[i + 1]);
-        const int lo = hex(p[i + 2]);
-        if (hi >= 0 && lo >= 0)
-        {
-          out.push_back(static_cast<char>((hi << 4) | lo));
-          i += 2;
-          continue;
-        }
-      }
-      out.push_back(p[i]);
-    }
-    return out;
-  }
-
-  // Extract the first JSON string element from a webview bind request array like `["..."]`.
-  // The SPA side percent-encodes the payload before passing it, so the content between the
-  // first pair of double quotes is plain ASCII with no quotes/backslashes to unescape — we
-  // just slice it out and percent-decode it (same trick as the console-forwarding sink).
-  static auto first_bridge_string_arg(const String &req) -> String
-  {
-    const char *p = req.c_str();
-    while (*p != '\0' && *p != '"')
-    {
-      ++p;
-    }
-    if (*p != '"')
-    {
-      return {};
-    }
-    ++p;
-    const char *const start = p;
-    while (*p != '\0' && *p != '"')
-    {
-      ++p;
-    }
-    return String(StringView(start, static_cast<usize>(p - start)));
-  }
-
-  // The webview console is a trust boundary: extensions and page scripts can
-  // log arbitrary objects which are persisted by the native logger. Keep this
-  // final sink bounded and redact common credential-bearing key/value forms
-  // even when a renderer-side redactor is bypassed or regresses.
-  static auto redact_webview_log(const char *message) -> std::string
-  {
-    constexpr usize MAX_LOG_BYTES = 64U * 1024U;
-    constexpr const char *REDACTED = "<REDACTED>";
-
-    if (message == nullptr)
-    {
-      return {};
-    }
-
-    usize length = 0;
-    while (length < MAX_LOG_BYTES && message[length] != '\0')
-    {
-      ++length;
-    }
-    const bool truncated = length == MAX_LOG_BYTES && message[length] != '\0';
-    std::string output(message, length);
-
-    const auto key_char = [](char c) {
-      return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
-             c == '.' || c == '-';
-    };
-    const auto sensitive_key = [](std::string_view key) {
-      std::string upper;
-      upper.reserve(key.size());
-      for (const char c : key)
-      {
-        upper.push_back(c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c);
-      }
-      constexpr std::string_view MARKERS[] = {"API_KEY",       "APIKEY",       "TOKEN",      "SECRET",
-                                               "PASSWORD",      "PASSWD",       "CREDENTIAL", "PRIVATE_KEY",
-                                               "PRIVATEKEY",    "ACCESS_KEY",   "ACCESSKEY",  "CLIENT_SECRET",
-                                               "CLIENTSECRET",  "AUTHORIZATION"};
-      for (const auto marker : MARKERS)
-      {
-        if (upper.find(marker) != std::string::npos)
-        {
-          return true;
-        }
-      }
-      return false;
-    };
-    const auto equals_ascii_case_insensitive = [](std::string_view value, std::string_view expected) {
-      if (value.size() != expected.size())
-      {
-        return false;
-      }
-      for (usize i = 0; i < value.size(); ++i)
-      {
-        const char a = value[i] >= 'a' && value[i] <= 'z' ? static_cast<char>(value[i] - 'a' + 'A') : value[i];
-        const char b = expected[i] >= 'a' && expected[i] <= 'z'
-                           ? static_cast<char>(expected[i] - 'a' + 'A')
-                           : expected[i];
-        if (a != b)
-        {
-          return false;
-        }
-      }
-      return true;
-    };
-
-    usize i = 0;
-    while (i < output.size())
-    {
-      if (!key_char(output[i]))
-      {
-        ++i;
-        continue;
-      }
-
-      const usize key_start = i;
-      while (i < output.size() && key_char(output[i]))
-      {
-        ++i;
-      }
-      const usize key_end = i;
-      if (!sensitive_key(std::string_view(output).substr(key_start, key_end - key_start)))
-      {
-        continue;
-      }
-
-      usize cursor = key_end;
-      if (cursor < output.size() && (output[cursor] == '"' || output[cursor] == '\''))
-      {
-        ++cursor; // closing quote around a JSON-style key
-      }
-      while (cursor < output.size() && std::isspace(static_cast<unsigned char>(output[cursor])))
-      {
-        ++cursor;
-      }
-      if (cursor >= output.size() || (output[cursor] != ':' && output[cursor] != '='))
-      {
-        continue;
-      }
-      ++cursor;
-      while (cursor < output.size() && std::isspace(static_cast<unsigned char>(output[cursor])))
-      {
-        ++cursor;
-      }
-
-      usize value_start = cursor;
-      char quote = '\0';
-      if (value_start < output.size() && (output[value_start] == '"' || output[value_start] == '\''))
-      {
-        quote = output[value_start++];
-      }
-
-      // Authorization: Bearer/Basic credentials include a scheme followed by
-      // whitespace. Redact both pieces as one value.
-      usize value_end = value_start;
-      if (equals_ascii_case_insensitive(std::string_view(output).substr(value_start, 6), "Bearer") ||
-          equals_ascii_case_insensitive(std::string_view(output).substr(value_start, 5), "Basic"))
-      {
-        while (value_end < output.size() && !std::isspace(static_cast<unsigned char>(output[value_end])))
-        {
-          ++value_end;
-        }
-        while (value_end < output.size() && std::isspace(static_cast<unsigned char>(output[value_end])))
-        {
-          ++value_end;
-        }
-      }
-      while (value_end < output.size() &&
-             (quote != '\0' ? output[value_end] != quote
-                            : !std::isspace(static_cast<unsigned char>(output[value_end])) && output[value_end] != ',' &&
-                                  output[value_end] != ';' && output[value_end] != '&' && output[value_end] != '}'))
-      {
-        if (quote != '\0' && output[value_end] == '\\' && value_end + 1 < output.size())
-        {
-          value_end += 2;
-        }
-        else
-        {
-          ++value_end;
-        }
-      }
-
-      output.replace(value_start, value_end - value_start, REDACTED);
-      i = value_start + std::char_traits<char>::length(REDACTED);
-    }
-
-    if (truncated)
-    {
-      output.append(" <TRUNCATED>");
-    }
-    return output;
-  }
-
-  static const char *const LAVISTA_CONSOLE_FORWARD_JS = R"JS((function(){
-  if (window.__lavistaConsoleForwarded) { return; }
-  window.__lavistaConsoleForwarded = true;
-  var fmt = function(a){
-    if (typeof a === 'string') { return a; }
-    if (a instanceof Error) { return (a.stack || a.message || String(a)); }
-    try { return JSON.stringify(a); } catch (e) { return String(a); }
-  };
-  var send = function(level, args){
-    try {
-      var parts = [];
-      var start = 0;
-      // Apply console format directives (%c/%s/%d/%i/%f/%o/%O/%j/%%) the way
-      // DevTools would, instead of dumping them verbatim into the host log.
-      // %c consumes its CSS argument and contributes nothing to the text.
-      if (args.length > 0 && typeof args[0] === 'string' && /%[csdifoOj%]/.test(args[0])) {
-        var next = 1;
-        var text = args[0].replace(/%([csdifoOj%])/g, function(m, d){
-          if (d === '%') { return '%'; }
-          if (next >= args.length) { return m; }
-          var v = args[next++];
-          if (d === 'c') { return ''; }
-          if (d === 'd' || d === 'i') { return String(parseInt(v, 10)); }
-          if (d === 'f') { return String(parseFloat(v)); }
-          return fmt(v);
-        });
-        parts.push(text.replace(/^\s+/, ''));
-        start = next;
-      }
-      for (var i = start; i < args.length; i++) { parts.push(fmt(args[i])); }
-      var line = level + '\t' + parts.join(' ');
-      if (window.__lavista_console_sink) { window.__lavista_console_sink(encodeURIComponent(line)); }
-    } catch (e) {}
-  };
-  ['log','info','warn','error','debug'].forEach(function(level){
-    var orig = (typeof console[level] === 'function') ? console[level].bind(console) : function(){};
-    console[level] = function(){ send(level, arguments); return orig.apply(console, arguments); };
-  });
-  window.addEventListener('error', function(e){
-    // Say WHERE, not just what. Two error families reach here with nothing useful
-    // in `message`, and both used to log a single anonymous line:
-    //   * a script error the platform MUTED because it considers the script
-    //     cross-origin to the document -- WebKit reports the literal string
-    //     "Script error." with a null `error` and an empty filename;
-    //   * a RESOURCE load failure (script/img/link), which is an ErrorEvent on the
-    //     element with no message at all -- previously logged as bare 'window error'.
-    // Appending the filename/line, the failing element and the document URL is what
-    // makes either one findable; a muted error at least names the document it
-    // happened in.
-    try {
-      var detail = (e && e.error && e.error.stack) || (e && e.message) || 'window error';
-      var where = [];
-      if (e && e.filename) { where.push(e.filename + ':' + (e.lineno || 0) + ':' + (e.colno || 0)); }
-      var target = e && e.target;
-      if (target && target !== window && target.tagName) {
-        where.push('<' + String(target.tagName).toLowerCase() + '>' +
-                   (target.src || target.href ? ' ' + String(target.src || target.href) : ''));
-      }
-      try { where.push('in ' + document.location.href); } catch (_) {}
-      // A cross-origin script error the engine MUTED arrives with message
-      // "Script error.", no filename/line/col and a null `error` -- the document URL
-      // above says WHICH document, but not which script. A muted error can only come
-      // from a script the document loaded from a FOREIGN origin, so listing exactly
-      // those collapses the search to that set (usually one). Runs only on the muted
-      // shape, never for a resource-load error (those carry a tagged target above).
-      var isMuted = (target === window || !target) && !(e && e.filename) && !(e && e.error);
-      if (isMuted) {
-        try {
-          var here = document.location.origin;
-          var foreign = [];
-          var scripts = document.getElementsByTagName('script');
-          for (var si = 0; si < scripts.length && foreign.length < 12; si++) {
-            var src = scripts[si].src;
-            if (!src) { continue; }
-            var o = '';
-            try { o = new URL(src, document.location.href).origin; } catch (_) {}
-            if (o && o !== here) { foreign.push(src); }
-          }
-          where.push(foreign.length
-            ? 'cross-origin scripts: ' + foreign.join(', ')
-            : 'no cross-origin <script> in document (origin ' + here + ')');
-        } catch (_) {}
-      }
-      if (where.length) { detail += ' [' + where.join(' | ') + ']'; }
-      send('error', [ detail ]);
-    } catch (_) {}
-  }, true);
-  // A worker that dies reports almost nothing to the page. Its ErrorEvent reaches
-  // the parent with the message stripped whenever the engine considers the worker
-  // script cross-origin -- the same muting that turns a page error into the bare
-  // "Script error." -- and if nobody listens, the failure is silent altogether.
-  // Wrapping the constructor is the only place that sees every worker, including
-  // the ones created before any of our code could attach a listener to them.
-  //
-  // A Proxy construct trap rather than a wrapper function on purpose: it forwards
-  // new.target, so `class X extends Worker` keeps working and the prototype chain
-  // is untouched. Attaching a listener never cancels the event, so a worker that
-  // already handles its own errors behaves exactly as before.
-  try {
-    var NativeWorker = window.Worker;
-    if (typeof NativeWorker === 'function' && typeof Proxy === 'function') {
-      window.Worker = new Proxy(NativeWorker, {
-        construct: function(target, args, newTarget){
-          var worker = Reflect.construct(target, args, newTarget || target);
-          try {
-            var url = '';
-            try { url = String(args && args[0] || ''); } catch (_) {}
-            worker.addEventListener('error', function(ev){
-              try {
-                var what = (ev && ev.message) || 'worker error';
-                var at = ev && ev.filename
-                  ? ev.filename + ':' + (ev.lineno || 0) + ':' + (ev.colno || 0) : url;
-                send('error', [ 'worker error: ' + what + ' [' + at + ']' ]);
-              } catch (_) {}
-            });
-            worker.addEventListener('messageerror', function(){
-              try { send('error', [ 'worker message could not be deserialised [' + url + ']' ]); }
-              catch (_) {}
-            });
-          } catch (_) {}
-          return worker;
-        }
-      });
-    }
-  } catch (_) {}
-  var isCancellation = function(r){
-    // Some page frameworks signal cancellation by rejecting with a "Canceled"
-    // sentinel (name/message 'Canceled', or a CancellationError). These can fire
-    // in bulk during shutdown and are expected control flow, not faults. Don't
-    // forward them as errors or the host log drowns in 'unhandledrejection: Canceled'.
-    return !!r && (r.name === 'Canceled' || r.name === 'CancellationError' || r.message === 'Canceled');
-  };
-  window.addEventListener('unhandledrejection', function(e){
-    try {
-      var reason = e && e.reason;
-      if (isCancellation(reason)) { return; }
-      send('error', [ 'unhandledrejection: ' + ((reason && (reason.stack || reason.message)) || String(reason)) ]);
-    } catch (_) {}
-  });
-})();)JS";
 
   static auto install_console_forwarding(Window window, webview_t target) -> Result<void>
   {
@@ -1564,79 +1024,40 @@ namespace LaVista
       return fail("Console forwarding target webview is null");
     }
 
-    AU_TRY_DISCARD(_internal::webview_error_to_result(webview_bind(
-                                                          target, "__lavista_console_sink",
-                                                          +[](const char *id, const char *req, void *arg) {
-                                                            const Window window = static_cast<Window>(arg);
-                                                            if (window == nullptr)
-                                                            {
-                                                              return;
-                                                            }
-                                                            auto *const state = window_ptr(window);
-                                                            const webview_t sender = state->webview;
-
-                                                            {
-                                                              BindingCallbackScope callback_scope(*state);
-                                                              String encoded;
-                                                              if (req != nullptr)
-                                                              {
-                                                                const char *p = req;
-                                                                while (*p != '\0' && *p != '"')
-                                                                {
-                                                                  ++p;
-                                                                }
-                                                                if (*p == '"')
-                                                                {
-                                                                  ++p;
-                                                                  const char *start = p;
-                                                                  while (*p != '\0' && *p != '"')
-                                                                  {
-                                                                    ++p;
-                                                                  }
-                                                                  encoded.assign(
-                                                                      StringView(start,
-                                                                                 static_cast<usize>(p - start)));
-                                                                }
-                                                              }
-
-                                                              const String line = percent_decode(encoded);
-
-                                                              const char *c = line.c_str();
-                                                              char level = 'i';
-                                                              const char *msg = c;
-                                                              for (const char *q = c; *q != '\0'; ++q)
-                                                              {
-                                                                if (*q == '\t')
-                                                                {
-                                                                  level = (q == c) ? 'i' : *c;
-                                                                  msg = q + 1;
-                                                                  break;
-                                                                }
-                                                              }
-
-                                                              const std::string redacted = redact_webview_log(msg);
-                                                              auto &logger = au::auxid::get_thread_logger();
-                                                              if (level == 'e')
-                                                              {
-                                                                logger.error("[webview] {}", redacted);
-                                                              }
-                                                              else if (level == 'w')
-                                                              {
-                                                                logger.warn("[webview] {}", redacted);
-                                                              }
-                                                              else
-                                                              {
-                                                                logger.info("[webview] {}", redacted);
-                                                              }
-                                                            }
-                                                            return_window_binding_reply(state, sender, id, 0, "null");
-                                                          },
-                                                          window),
+    const auto sink = +[](const char *id, const char *req, void *arg) {
+      const auto window = static_cast<Window>(arg);
+      if (window == nullptr)
+      {
+        return;
+      }
+      auto *const state = window_ptr(window);
+      const webview_t sender = state->webview;
+      {
+        const BindingCallbackScope callback_scope(*state);
+        const _internal::ConsoleLine line = _internal::parse_console_line(req != nullptr ? req : "");
+        auto &logger = au::auxid::get_thread_logger();
+        switch (line.level)
+        {
+        case _internal::ConsoleLevel::Error:
+          logger.error("[webview] {}", line.text);
+          break;
+        case _internal::ConsoleLevel::Warning:
+          logger.warn("[webview] {}", line.text);
+          break;
+        case _internal::ConsoleLevel::Info:
+          logger.info("[webview] {}", line.text);
+          break;
+        }
+      }
+      return_window_binding_reply(state, sender, id, 0, "null");
+    };
+    AU_TRY_DISCARD(_internal::webview_error_to_result(webview_bind(target, "__lavista_console_sink", sink, window),
                                                       "webview_bind(__lavista_console_sink)"));
 
-    AU_TRY_DISCARD(_internal::webview_error_to_result(webview_init(target, LAVISTA_CONSOLE_FORWARD_JS),
-                                                      "webview_init(console-forward)"));
-    (void) webview_eval(target, LAVISTA_CONSOLE_FORWARD_JS);
+    const String script = _internal::console_forward_script();
+    AU_TRY_DISCARD(
+        _internal::webview_error_to_result(webview_init(target, script.c_str()), "webview_init(console-forward)"));
+    (void) webview_eval(target, script.c_str());
     return {};
   }
 
@@ -1647,7 +1068,7 @@ namespace LaVista
     // Deliberately process-lifetime storage: a failed destroy means an engine
     // may still own raw Window_T/context pointers. Retaining that allocation is
     // the only safe fallback when create_window cannot return the handle.
-    static auto *const quarantined = new Vec<Window>();
+    static auto *const quarantined = make_box<Vec<Window>>().release();
     return *quarantined;
   }
 
@@ -1877,7 +1298,7 @@ namespace LaVista
               return String("\"\"");
             }
             return json_escape_for_string_literal(
-                StringView(bootstrap_payload.c_str(), bootstrap_payload.size()));
+                bootstrap_payload);
           });
       if (handshake_bind.is_err())
       {
@@ -1891,8 +1312,8 @@ namespace LaVista
     {
       auto write_clipboard_bind = bind_window_function(
           window, "LaVista_WriteClipboard", [window](const String &req) -> String {
-            const String text = percent_decode(first_bridge_string_arg(req));
-            auto r = _internal::platform_write_clipboard_text(window, StringView(text.c_str(), text.size()));
+            const String text = _internal::first_string_argument(req);
+            auto r = _internal::platform_write_clipboard_text(window, text);
             return String(r.is_ok() ? "true" : "false");
           });
       if (write_clipboard_bind.is_err())
@@ -1907,7 +1328,7 @@ namespace LaVista
             {
               return String("null"); // distinguish a bridge failure from a valid empty clipboard
             }
-            return json_escape_for_string_literal(StringView(text.c_str(), text.size()));
+            return json_escape_for_string_literal(text);
           });
       if (read_clipboard_bind.is_err())
       {
@@ -1928,10 +1349,10 @@ namespace LaVista
     {
       auto stage_file_drag_bind = bind_window_function(
           window, "LaVista_StageFileDrag", [window](const String &req) -> String {
-            const String paths = percent_decode(first_bridge_string_arg(req));
-            auto r = _internal::platform_stage_file_drag(window, StringView(paths.c_str(), paths.size()));
+            const String paths = _internal::first_string_argument(req);
+            auto r = _internal::platform_stage_file_drag(window, paths);
             const String out = r.is_ok() ? std::move(r).unwrap() : String();
-            return json_escape_for_string_literal(StringView(out.c_str(), out.size()));
+            return json_escape_for_string_literal(out);
           });
       if (stage_file_drag_bind.is_err())
       {
@@ -1948,7 +1369,7 @@ namespace LaVista
           window, "LaVista_DragStageBaseDir", [](const String &) -> String {
             auto r = _internal::platform_drag_stage_dir();
             const String out = r.is_ok() ? std::move(r).unwrap() : String();
-            return json_escape_for_string_literal(StringView(out.c_str(), out.size()));
+            return json_escape_for_string_literal(out);
           });
       if (drag_stage_dir_bind.is_err())
       {
@@ -1963,8 +1384,8 @@ namespace LaVista
       // source, so the SPA can leave Chromium's drag alone.
       auto begin_file_drag_bind = bind_window_function(
           window, "LaVista_BeginFileDrag", [window](const String &req) -> String {
-            const String paths = percent_decode(first_bridge_string_arg(req));
-            auto r = _internal::platform_begin_file_drag(window, StringView(paths.c_str(), paths.size()));
+            const String paths = _internal::first_string_argument(req);
+            auto r = _internal::platform_begin_file_drag(window, paths);
             return String(r.is_ok() ? "true" : "false");
           });
       if (begin_file_drag_bind.is_err())
@@ -1985,7 +1406,7 @@ namespace LaVista
     // token (allow-in-place | open-native-popup | open-os-browser | dispatch-open-uri | deny).
     {
       auto nav_policy_bind = bind_window_function(window, "LaVista_EvaluateNavPolicy", [](const String &req) -> String {
-        const String arg = percent_decode(first_bridge_string_arg(req));
+        const String arg = _internal::first_string_argument(req);
         const std::string_view whole(arg.c_str(), arg.size());
         const auto nl = whole.find('\n');
         const std::string_view kind_s = nl == std::string_view::npos ? std::string_view() : whole.substr(0, nl);
@@ -2408,12 +1829,7 @@ namespace LaVista
     // assigned via textContent, so the value cannot inject markup or break the script.
     if (window_ptr(window)->titlebar_webview != nullptr)
     {
-      const String text = json_escape_for_string_literal(StringView(title.c_str(), title.size()));
-      String js;
-      js.reserve(text.size() + 96);
-      js += "(function(){var t=document.querySelector('.lavista-tb-title');if(!t)return;t.textContent=";
-      js += text;
-      js += ";})();";
+      const String js = _internal::titlebar_title_script(title);
       auto eval_result = _internal::webview_error_to_result(
           webview_eval(window_ptr(window)->titlebar_webview, js.c_str()), "webview_eval(titlebar title)");
       if (eval_result.is_err())
@@ -2822,26 +2238,14 @@ namespace LaVista
       return fail("Event name cannot be empty");
     }
 
-    const String safe_event_name = json_escape_for_string_literal(StringView(event_name.c_str(), event_name.size()));
-    const String safe_detail_json = detail_json.empty() ? String("null") : detail_json;
-
-    String js;
-    js.reserve(safe_event_name.size() + safe_detail_json.size() + 256);
-    js += "(function(){"
-          "var __lvName=";
-    js += safe_event_name;
-    js += ";var __lvDetail=";
-    js += safe_detail_json;
-    js += ";window.dispatchEvent(new CustomEvent(__lvName,{detail:__lvDetail}));"
-          "})();";
-
+    const String js = _internal::dispatch_event_script(event_name, detail_json);
     return _internal::webview_error_to_result(webview_eval(window_ptr(window)->webview, js.c_str()),
                                               "webview_eval(dispatch event)");
   }
 
   auto dispatch_window_event_text(Window window, const String &event_name, const String &detail_text) -> Result<void>
   {
-    const String detail_json = json_escape_for_string_literal(StringView(detail_text.c_str(), detail_text.size()));
+    const String detail_json = json_escape_for_string_literal(detail_text);
     return dispatch_window_event(window, event_name, detail_json);
   }
 

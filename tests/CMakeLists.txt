@@ -5,6 +5,7 @@ set(SRC_FILES
     "cpp/json_helpers.cpp"
     "cpp/bundle_pack.cpp"
     "cpp/page_html.cpp"
+    "cpp/page_scripts.cpp"
 )
 
 add_executable(TestSuite ${SRC_FILES})

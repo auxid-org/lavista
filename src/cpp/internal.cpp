@@ -76,47 +76,7 @@ namespace LaVista
 
   auto json_escape_for_string_literal(StringView raw) -> String
   {
-    String out;
-    out.reserve(raw.size() + 2);
-    out.push_back('"');
-    for (const unsigned char c : raw)
-    {
-      switch (c)
-      {
-      case '"':
-        out += "\\\"";
-        break;
-      case '\\':
-        out += "\\\\";
-        break;
-      case '\b':
-        out += "\\b";
-        break;
-      case '\f':
-        out += "\\f";
-        break;
-      case '\n':
-        out += "\\n";
-        break;
-      case '\r':
-        out += "\\r";
-        break;
-      case '\t':
-        out += "\\t";
-        break;
-      default:
-        if (c < 0x20U)
-        {
-          out += String::format("\\u{:04x}", static_cast<u32>(c));
-        }
-        else
-        {
-          out.push_back(static_cast<char>(c));
-        }
-      }
-    }
-    out.push_back('"');
-    return out;
+    return _internal::json_string(raw);
   }
 
   auto json_encode_array(const Vec<String> &items) -> String
