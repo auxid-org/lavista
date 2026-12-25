@@ -1204,9 +1204,9 @@ namespace LaVista::_internal
                 return;
               }
               GInputStream *const stream =
-                  g_memory_input_stream_new_from_data(entry->data, static_cast<gssize>(entry->len), nullptr);
-              const std::string mime(entry->mime, entry->mime_len);
-              webkit_uri_scheme_request_finish(request, stream, static_cast<gint64>(entry->len), mime.c_str());
+                  g_memory_input_stream_new_from_data(entry->data.data(), static_cast<gssize>(entry->data.size()), nullptr);
+              const std::string mime(entry->mime.data(), entry->mime.size());
+              webkit_uri_scheme_request_finish(request, stream, static_cast<gint64>(entry->data.size()), mime.c_str());
               g_object_unref(stream);
               return;
             }

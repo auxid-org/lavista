@@ -26,13 +26,17 @@
 // header is the single decision; each platform's engine hook is reduced to feeding it a
 // (url, kind) pair and acting on the verdict.
 //
-// Deliberately dependency-free (only <string>/<string_view>): it is included by the
+// Deliberately dependency-free (only the standard library and Auxid's macros): it is included by the
 // `lavista.internal` module TUs (win64/linux), the `lavista` module TU
 // (window_management, for the test verdict binding) AND the module-free ObjC++ macOS glue
 // (window_platform_macos.mm). A LaVista/au type here would not be usable from the last.
 
+#include <auxid/macros.hpp>
+
 #include <string>
 #include <string_view>
+
+AU_PROFILE(strict);
 
 namespace LaVista::nav_policy
 {
@@ -62,9 +66,9 @@ namespace LaVista::nav_policy
   //   macos  "http://127.0.0.1:<spa_port>"      (loopback SPA server origin)
   // A navigation whose origin is the SPA's own is always allowed in place -- the first
   // load and any later re-navigation of the page to its own URLs (e.g. a new query string).
-  struct Context
+  struct AU_LIFETIME(a) Context
   {
-    std::string_view spa_origin_prefix;
+    std::string_view AU_IN(a) spa_origin_prefix;
   };
 
   // The single decision. Pure and total: same inputs -> same verdict on every platform.

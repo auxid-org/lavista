@@ -22,9 +22,15 @@
  * Re-exported by `import lavista`. Types live in namespace `LaVista` and use LibAuxid aliases from `au`.
  */
 
+module;
+
+#include <auxid/macros.hpp>
+
 export module lavista.definitions;
 
 export import auxid;
+
+AU_PROFILE(strict);
 
 export namespace LaVista
 {
@@ -90,10 +96,9 @@ export namespace LaVista
    */
   struct BundlePackView
   {
-    const u8 *data{nullptr};  ///< Pointer to the pack image (not owned).
-    usize size{0};            ///< Image size in bytes.
+    Span<const u8> AU_IN(static) bytes; ///< The pack image (not owned).
 
-    [[nodiscard]] auto valid() const -> bool { return data != nullptr && size > 0; }
+    [[nodiscard]] auto valid() const -> bool { return !bytes.empty(); }
   };
 
   /** @brief Options passed to `create_window`. */

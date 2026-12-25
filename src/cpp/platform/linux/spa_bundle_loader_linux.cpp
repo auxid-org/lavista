@@ -58,6 +58,6 @@ namespace LaVista::_internal
     {
       return fail("no embedded LaVista ELF bundle (dev build serves the SPA from disk)");
     }
-    return BundlePackView{start, static_cast<usize>(end - start)};
+    return BundlePackView{Span<const u8>(start, static_cast<usize>(end - start))};
   }
 } // namespace LaVista::_internal

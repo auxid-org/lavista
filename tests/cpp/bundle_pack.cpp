@@ -151,7 +151,7 @@ namespace
           {"assets/app-BbizzebX.js", "text/javascript", js_bytes},
       });
 
-      auto parsed = BundlePack::parse(blob.data(), blob.size());
+      auto parsed = BundlePack::parse(blob);
       if (!check(parsed.is_ok(), "parse valid 2-file pack succeeds"))
       {
         return false;
@@ -165,20 +165,20 @@ namespace
 
       const BundlePackEntry *e1 = pack.lookup("index.html");
       if (!check(e1 != nullptr, "lookup finds index.html") ||
-          !check_eq(static_cast<usize>(e1->len), html_bytes.size(), "index.html len") ||
-          !check(std::memcmp(e1->data, html_bytes.data(), html_bytes.size()) == 0, "index.html data") ||
-          !check_eq(static_cast<usize>(e1->mime_len), static_cast<usize>(9), "index.html mime_len") ||
-          !check(std::memcmp(e1->mime, "text/html", 9) == 0, "index.html mime"))
+          !check_eq(static_cast<usize>(e1->data.size()), html_bytes.size(), "index.html len") ||
+          !check(std::memcmp(e1->data.data(), html_bytes.data(), html_bytes.size()) == 0, "index.html data") ||
+          !check_eq(static_cast<usize>(e1->mime.size()), static_cast<usize>(9), "index.html mime_len") ||
+          !check(std::memcmp(e1->mime.data(), "text/html", 9) == 0, "index.html mime"))
       {
         return false;
       }
 
       const BundlePackEntry *e2 = pack.lookup("assets/app-BbizzebX.js");
       if (!check(e2 != nullptr, "lookup finds assets/app-BbizzebX.js") ||
-          !check_eq(static_cast<usize>(e2->len), js_bytes.size(), "js len") ||
-          !check(std::memcmp(e2->data, js_bytes.data(), js_bytes.size()) == 0, "js data") ||
-          !check_eq(static_cast<usize>(e2->mime_len), static_cast<usize>(15), "js mime_len") ||
-          !check(std::memcmp(e2->mime, "text/javascript", 15) == 0, "js mime"))
+          !check_eq(static_cast<usize>(e2->data.size()), js_bytes.size(), "js len") ||
+          !check(std::memcmp(e2->data.data(), js_bytes.data(), js_bytes.size()) == 0, "js data") ||
+          !check_eq(static_cast<usize>(e2->mime.size()), static_cast<usize>(15), "js mime_len") ||
+          !check(std::memcmp(e2->mime.data(), "text/javascript", 15) == 0, "js mime"))
       {
         return false;
       }
@@ -192,7 +192,7 @@ namespace
     auto valid_zero_entries_and_empty_file() -> bool
     {
       const Vec<u8> empty_pack = build_lvpack({});
-      auto empty_res = BundlePack::parse(empty_pack.data(), empty_pack.size());
+      auto empty_res = BundlePack::parse(empty_pack);
       if (!check(empty_res.is_ok(), "0-entry pack parses") ||
           !check_eq(empty_res.unwrap().size(), static_cast<usize>(0), "0-entry pack size == 0") ||
           !check(empty_res.unwrap().lookup("index.html") == nullptr, "0-entry lookup returns nullptr"))
@@ -201,22 +201,21 @@ namespace
       }
 
       const Vec<u8> zero_file_pack = build_lvpack({{"empty.txt", "text/plain", ""}});
-      auto zero_res = BundlePack::parse(zero_file_pack.data(), zero_file_pack.size());
+      auto zero_res = BundlePack::parse(zero_file_pack);
       if (!check(zero_res.is_ok(), "pack with 0-byte file parses"))
       {
         return false;
       }
       const BundlePackEntry *entry = zero_res.unwrap().lookup("empty.txt");
       return check(entry != nullptr, "0-byte file entry found") &&
-             check_eq(entry->len, static_cast<u32>(0), "0-byte file len == 0");
+             check_eq(entry->data.size(), static_cast<usize>(0), "0-byte file len == 0");
     }
 
     auto zero_length_and_null_buffers() -> bool
     {
       const u8 dummy = 0;
-      return check(BundlePack::parse(nullptr, 0).is_err(), "nullptr, 0 fails") &&
-             check(BundlePack::parse(nullptr, 64).is_err(), "nullptr, 64 fails") &&
-             check(BundlePack::parse(&dummy, 0).is_err(), "non-null, 0 fails");
+      return check(BundlePack::parse({}).is_err(), "no bytes fail") &&
+             check(BundlePack::parse(Span<const u8>(&dummy, 0)).is_err(), "non-null, 0 fails");
     }
 
     auto truncated_buffers() -> bool
@@ -229,7 +228,7 @@ namespace
       const usize trunc_sizes[] = {1, 4, 8, 11, 12, 12 + 24, 12 + 48 - 1, full.size() - 1};
       for (const usize sz : trunc_sizes)
       {
-        if (!check(BundlePack::parse(full.data(), sz).is_err(), "truncated buffer fails"))
+        if (!check(BundlePack::parse(Span<const u8>(full.data(), sz)).is_err(), "truncated buffer fails"))
         {
           return false;
         }
@@ -247,7 +246,7 @@ namespace
         bad[1] = 'O';
         bad[2] = 'P';
         bad[3] = 'E';
-        if (!check(BundlePack::parse(bad.data(), bad.size()).is_err(), "bad magic NOPE fails"))
+        if (!check(BundlePack::parse(bad).is_err(), "bad magic NOPE fails"))
         {
           return false;
         }
@@ -255,7 +254,7 @@ namespace
       {
         Vec<u8> bad = valid;
         bad[0] = 'l'; // lowercase
-        if (!check(BundlePack::parse(bad.data(), bad.size()).is_err(), "lowercase magic fails"))
+        if (!check(BundlePack::parse(bad).is_err(), "lowercase magic fails"))
         {
           return false;
         }
@@ -263,7 +262,7 @@ namespace
       {
         Vec<u8> bad = valid;
         write_u32_le(bad, 4, 0);
-        if (!check(BundlePack::parse(bad.data(), bad.size()).is_err(), "version 0 fails"))
+        if (!check(BundlePack::parse(bad).is_err(), "version 0 fails"))
         {
           return false;
         }
@@ -271,7 +270,7 @@ namespace
       {
         Vec<u8> bad = valid;
         write_u32_le(bad, 4, 2);
-        if (!check(BundlePack::parse(bad.data(), bad.size()).is_err(), "version 2 fails"))
+        if (!check(BundlePack::parse(bad).is_err(), "version 2 fails"))
         {
           return false;
         }
@@ -279,7 +278,7 @@ namespace
       {
         Vec<u8> bad = valid;
         write_u32_le(bad, 4, 0xFFFFFFFFu);
-        return check(BundlePack::parse(bad.data(), bad.size()).is_err(), "version 0xFFFFFFFF fails");
+        return check(BundlePack::parse(bad).is_err(), "version 0xFFFFFFFF fails");
       }
     }
 
@@ -293,7 +292,7 @@ namespace
         Vec<u8> bad = valid;
         write_u32_le(bad, 12 + 0, sz - 2);
         write_u32_le(bad, 12 + 4, 3);
-        if (!check(BundlePack::parse(bad.data(), bad.size()).is_err(), "path past end fails"))
+        if (!check(BundlePack::parse(bad).is_err(), "path past end fails"))
           return false;
       }
       // mime_off + mime_len > size
@@ -301,7 +300,7 @@ namespace
         Vec<u8> bad = valid;
         write_u32_le(bad, 12 + 8, sz);
         write_u32_le(bad, 12 + 12, 1);
-        if (!check(BundlePack::parse(bad.data(), bad.size()).is_err(), "mime past end fails"))
+        if (!check(BundlePack::parse(bad).is_err(), "mime past end fails"))
           return false;
       }
       // data_off + data_len > size
@@ -309,7 +308,7 @@ namespace
         Vec<u8> bad = valid;
         write_u32_le(bad, 12 + 16, sz - 1);
         write_u32_le(bad, 12 + 20, 2);
-        if (!check(BundlePack::parse(bad.data(), bad.size()).is_err(), "data past end fails"))
+        if (!check(BundlePack::parse(bad).is_err(), "data past end fails"))
           return false;
       }
       // data_off past end with zero length
@@ -317,7 +316,7 @@ namespace
         Vec<u8> bad = valid;
         write_u32_le(bad, 12 + 16, sz + 1);
         write_u32_le(bad, 12 + 20, 0);
-        if (!check(BundlePack::parse(bad.data(), bad.size()).is_err(), "zero-len data_off past end fails"))
+        if (!check(BundlePack::parse(bad).is_err(), "zero-len data_off past end fails"))
           return false;
       }
       // 32-bit addition wrap check (off + len wraps u32)
@@ -325,14 +324,14 @@ namespace
         Vec<u8> bad = valid;
         write_u32_le(bad, 12 + 16, 0xFFFFFFF0u);
         write_u32_le(bad, 12 + 20, 0x20u);
-        if (!check(BundlePack::parse(bad.data(), bad.size()).is_err(), "u32 wrap in data range fails"))
+        if (!check(BundlePack::parse(bad).is_err(), "u32 wrap in data range fails"))
           return false;
       }
       // Huge count that would overflow 32-bit count * 24
       {
         Vec<u8> bad = valid;
         write_u32_le(bad, 8, 0x10000000u);
-        return check(BundlePack::parse(bad.data(), bad.size()).is_err(), "overflowing entry count fails");
+        return check(BundlePack::parse(bad).is_err(), "overflowing entry count fails");
       }
     }
   };

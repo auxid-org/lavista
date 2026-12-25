@@ -25,12 +25,12 @@ module;
 #include <auxid/macros.hpp>
 
 #include <cmath>
-#include <cstdio>
-#include <cstring>
 
 module lavista;
 
 import lavista.internal;
+
+AU_PROFILE(strict);
 
 namespace LaVista
 {
@@ -107,9 +107,7 @@ namespace LaVista
       default:
         if (c < 0x20U)
         {
-          char buf[8];
-          std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
-          out += buf;
+          out += String::format("\\u{:04x}", static_cast<u32>(c));
         }
         else
         {
@@ -131,7 +129,7 @@ namespace LaVista
       {
         s.push_back(',');
       }
-      s += json_escape_for_string_literal(StringView(items[i].c_str(), items[i].size()));
+      s += json_escape_for_string_literal(items[i]);
     }
     s.push_back(']');
     return s;
@@ -147,9 +145,7 @@ namespace LaVista
       {
         s.push_back(',');
       }
-      char buf[32];
-      std::snprintf(buf, sizeof(buf), "%d", items[i]);
-      s += buf;
+      s += String::format("{}", items[i]);
     }
     s.push_back(']');
     return s;
@@ -172,9 +168,7 @@ namespace LaVista
       }
       else
       {
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "%.9g", static_cast<double>(v));
-        s += buf;
+        s += String::format("{:.9g}", static_cast<f64>(v));
       }
     }
     s.push_back(']');

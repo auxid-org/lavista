@@ -17,6 +17,8 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <chrono>
 #include <functional>
 #include <string>
@@ -235,18 +237,16 @@ export namespace LaVista
     // agnostic; see cpp/bundle_pack.cpp.
     struct BundlePackEntry
     {
-      const u8 *data{nullptr};  // file bytes (not owned)
-      u32 len{0};
-      const char *mime{nullptr};  // UTF-8, NOT NUL-terminated
-      u32 mime_len{0};
+      Span<const u8> AU_IN(static) data; // file bytes (not owned)
+      StringView AU_IN(static) mime;     // UTF-8, NOT NUL-terminated
     };
 
     class BundlePack
     {
     public:
       // Parse a pack image. Validates magic/version and that every entry's
-      // path/mime/data ranges lie within `size`. Errors on any inconsistency.
-      static auto parse(const u8 *data, usize size) -> Result<BundlePack>;
+      // path/mime/data ranges lie within `image`. Errors on any inconsistency.
+      static auto parse(Span<const u8> AU_IN(static) image) -> Result<BundlePack>;
       // Exact-case lookup on a forward-slash, percent-decoded, no-leading-slash
       // request path (e.g. "assets/index-BbizzebX.js"). nullptr if absent.
       [[nodiscard]] auto lookup(StringView path) const -> const BundlePackEntry *;

@@ -1804,7 +1804,7 @@ namespace LaVista
     filesystem::Path bundle_dir_abs;
     if (options.spa_bundle_pack.valid())
     {
-      auto parsed = _internal::BundlePack::parse(options.spa_bundle_pack.data, options.spa_bundle_pack.size);
+      auto parsed = _internal::BundlePack::parse(options.spa_bundle_pack.bytes);
       if (parsed.is_err())
       {
         return fail(std::move(parsed.unwrap_err()));

@@ -21,6 +21,8 @@
 
 #include <navigation_policy.hpp>
 
+AU_PROFILE(strict);
+
 namespace LaVista::nav_policy
 {
   namespace

@@ -17,7 +17,6 @@
 
 #pragma once
 
-#include <cctype>
 #include <cstddef>
 #include <cstring>
 #include <string_view>
@@ -38,6 +37,12 @@ namespace LaVista::_dialog_validation
     bool valid = true;
   };
 
+  // As std::isspace in the "C" locale, which is what every program starts with.
+  [[nodiscard]] constexpr auto is_ascii_space(char c) -> bool
+  {
+    return c == ' ' || (c >= '\t' && c <= '\r');
+  }
+
   enum class ExtensionStatus
   {
     Valid,
@@ -49,9 +54,9 @@ namespace LaVista::_dialog_validation
   {
     std::size_t first = 0;
     std::size_t last = value.size();
-    while (first < last && std::isspace(static_cast<unsigned char>(value[first])))
+    while (first < last && is_ascii_space(value[first]))
       ++first;
-    while (last > first && std::isspace(static_cast<unsigned char>(value[last - 1])))
+    while (last > first && is_ascii_space(value[last - 1]))
       --last;
     return value.substr(first, last - first);
   }

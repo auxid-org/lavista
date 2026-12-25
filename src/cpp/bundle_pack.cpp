@@ -17,10 +17,14 @@
 
 module;
 
-#include <cstring>
+#include <auxid/macros.hpp>
+
+#include <algorithm>
 #include <utility> // std::move
 
 module lavista.internal;
+
+AU_PROFILE(strict);
 
 namespace LaVista::_internal
 {
@@ -33,10 +37,17 @@ namespace LaVista::_internal
     constexpr usize LVPACK_HEADER_SIZE = 12;  // magic(4) + version(4) + count(4)
     constexpr usize LVPACK_INDEX_ENTRY_SIZE = 24;  // 6 * u32
 
-    auto read_u32_le(const u8 *p) -> u32
+    /// @pre @p at + 4 is not past the end of @p bytes.
+    auto read_u32_le(Span<const u8> bytes, usize at) -> u32
     {
-      return static_cast<u32>(p[0]) | (static_cast<u32>(p[1]) << 8) | (static_cast<u32>(p[2]) << 16) |
-             (static_cast<u32>(p[3]) << 24);
+      return static_cast<u32>(bytes[at]) | (static_cast<u32>(bytes[at + 1]) << 8) |
+             (static_cast<u32>(bytes[at + 2]) << 16) | (static_cast<u32>(bytes[at + 3]) << 24);
+    }
+
+    AU_TRUSTED("a char may read any byte, and the text is as long as the bytes")
+    auto text_of(Span<const u8> AU_IN(a) bytes) -> StringView AU_IN(a)
+    {
+      return StringView(reinterpret_cast<const char *>(bytes.data()), bytes.size());
     }
 
     // Global active pack (see header). Raw pointer: the BundlePack is owned by
@@ -44,25 +55,35 @@ namespace LaVista::_internal
     BundlePack *g_active_bundle_pack = nullptr;
   } // namespace
 
-  auto set_active_bundle_pack(BundlePack *pack) -> void { g_active_bundle_pack = pack; }
-  auto active_bundle_pack() -> BundlePack * { return g_active_bundle_pack; }
-
-  auto BundlePack::parse(const u8 *data, usize size) -> Result<BundlePack>
+  AU_TRUSTED("only the main thread creates windows, and it sets this before a window can ask for a file")
+  auto set_active_bundle_pack(BundlePack *pack) -> void
   {
-    if (data == nullptr || size < LVPACK_HEADER_SIZE)
+    g_active_bundle_pack = pack;
+  }
+
+  AU_TRUSTED("only the main thread creates windows, and it sets this before a window can ask for a file")
+  auto active_bundle_pack() -> BundlePack *
+  {
+    return g_active_bundle_pack;
+  }
+
+  auto BundlePack::parse(Span<const u8> AU_IN(static) image) -> Result<BundlePack>
+  {
+    const usize size = image.size();
+    if (size < LVPACK_HEADER_SIZE)
     {
       return fail("lvpack: image too small for header ({} bytes)", size);
     }
-    if (std::memcmp(data, LVPACK_MAGIC, sizeof(LVPACK_MAGIC)) != 0)
+    if (!std::ranges::equal(image.first(4), LVPACK_MAGIC))
     {
       return fail("lvpack: bad magic");
     }
-    const u32 version = read_u32_le(data + 4);
+    const u32 version = read_u32_le(image, 4);
     if (version != LVPACK_VERSION)
     {
       return fail("lvpack: unsupported version {}", version);
     }
-    const u32 count = read_u32_le(data + 8);
+    const u32 count = read_u32_le(image, 8);
     // Index must fit. Use 64-bit math so a hostile count can't wrap.
     const u64 index_end = static_cast<u64>(LVPACK_HEADER_SIZE) + static_cast<u64>(count) * LVPACK_INDEX_ENTRY_SIZE;
     if (index_end > size)
@@ -74,13 +95,13 @@ namespace LaVista::_internal
     pack.entries_.reserve(count);
     for (u32 i = 0; i < count; ++i)
     {
-      const u8 *rec = data + LVPACK_HEADER_SIZE + static_cast<usize>(i) * LVPACK_INDEX_ENTRY_SIZE;
-      const u32 path_off = read_u32_le(rec + 0);
-      const u32 path_len = read_u32_le(rec + 4);
-      const u32 mime_off = read_u32_le(rec + 8);
-      const u32 mime_len = read_u32_le(rec + 12);
-      const u32 data_off = read_u32_le(rec + 16);
-      const u32 data_len = read_u32_le(rec + 20);
+      const usize rec = LVPACK_HEADER_SIZE + static_cast<usize>(i) * LVPACK_INDEX_ENTRY_SIZE;
+      const u32 path_off = read_u32_le(image, rec);
+      const u32 path_len = read_u32_le(image, rec + 4);
+      const u32 mime_off = read_u32_le(image, rec + 8);
+      const u32 mime_len = read_u32_le(image, rec + 12);
+      const u32 data_off = read_u32_le(image, rec + 16);
+      const u32 data_len = read_u32_le(image, rec + 20);
 
       // Every referenced range must lie within the image (64-bit to avoid wrap).
       const u64 path_end = static_cast<u64>(path_off) + path_len;
@@ -91,13 +112,9 @@ namespace LaVista::_internal
         return fail("lvpack: entry {} range out of bounds", i);
       }
 
-      String key;
-      key.assign(StringView(reinterpret_cast<const char *>(data + path_off), path_len));
-      BundlePackEntry entry;
-      entry.data = data + data_off;
-      entry.len = data_len;
-      entry.mime = reinterpret_cast<const char *>(data + mime_off);
-      entry.mime_len = mime_len;
+      String key(text_of(image.subspan(path_off, path_len)));
+      const BundlePackEntry entry{.data = image.subspan(data_off, data_len),
+                                  .mime = text_of(image.subspan(mime_off, mime_len))};
       pack.entries_.insert_if_absent(std::move(key), entry);
     }
     return pack;

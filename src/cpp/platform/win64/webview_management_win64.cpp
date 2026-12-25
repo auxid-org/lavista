@@ -2251,8 +2251,8 @@ namespace LaVista::_internal
             if (const BundlePackEntry *e = pack->lookup(StringView(key.c_str(), key.size())); e != nullptr)
             {
               served_bytes = static_cast<long long>(e->len);
-              auto *stream = new ResidentByteStream(e->data, e->len);
-              std::wstring mime(e->mime, e->mime + e->mime_len); // MIME is ASCII
+              auto *stream = new ResidentByteStream(e->data.data(), e->data.size());
+              std::wstring mime(e->mime.begin(), e->mime.end()); // MIME is ASCII
               served = attach_response(sender, args, stream, mime);
               stream->Release();
             }
@@ -2511,7 +2511,7 @@ namespace LaVista::_internal
     {
       return fail("LockResource(LAVISTA_BUNDLE) failed");
     }
-    return BundlePackView{static_cast<const u8 *>(ptr), static_cast<usize>(size)};
+    return BundlePackView{Span<const u8>(static_cast<const u8 *>(ptr), static_cast<usize>(size))};
   }
 
   auto platform_install_new_window_handler(Window window) -> void
