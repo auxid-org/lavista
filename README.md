@@ -20,13 +20,15 @@ LaVista is a C++20 library for desktop apps whose window content is a web page. 
   <sub>The iavis-cube example on macOS</sub>
 </div>
 
-| Platform | Webview | Notes |
-| --- | --- | --- |
-| Windows | WebView2 (Edge's Chromium) | x64. Needs the WebView2 runtime, which Windows 10 and 11 normally have. WebGPU is in the page |
-| macOS | WKWebView, through native Cocoa code | arm64. WebGPU works in the page |
-| Linux | WebKitGTK 6.0 on GTK 4 | x64. No WebGPU: WebKitGTK 2.52 has a WebGPU setting, but turning it on still gives the page no `navigator.gpu` |
+## Use of AI in LaVista
 
-> hello-lavista has been built and run on macOS arm64 (Homebrew LLVM), Windows 10 x64 (MSVC 14.52 and Clang 23) and Ubuntu 26.04 x64 (Clang 21). The Windows check ran in a VM without a GPU, so WebGPU drawing there is not yet tested on real hardware.
+LaVista is built on [Auxid](https://github.com/auxid-org/libauxid), IASoft's effort to build a platform that lets AI agents write safer and more stable code. **Human engineers make the design and architectural decisions and direct the agents that write the actual code.** As our [AI-Human Map](AI-Human-Map.md) shows, **most of LaVista was written this way: by agents, led by IASoft engineers.**
+
+We're watching with curiosity how AI is shaping our industry. It's already a core part of software engineering, and we seem to be heading towards a future where agents write most production code.
+
+## Status
+
+hello-lavista has been built and run on macOS arm64 (Homebrew LLVM), Windows 10 x64 (MSVC 14.52 and Clang 23) and Ubuntu 26.04 x64 (Clang 21). The Windows check ran in a VM without a GPU, so WebGPU drawing there is not yet tested on real hardware.
 
 ## Quick start
 
@@ -101,6 +103,16 @@ The page is plain HTML, CSS and JavaScript, with no build step needed. LaVista s
 
 ## What's in it
 
+### Platforms
+
+| Platform | Webview | Notes |
+| --- | --- | --- |
+| Windows | WebView2 (Edge's Chromium) | x64. Needs the WebView2 runtime, which Windows 10 and 11 normally have. WebGPU is in the page |
+| macOS | WKWebView, through native Cocoa code | arm64. WebGPU works in the page |
+| Linux | WebKitGTK 6.0 on GTK 4 | x64. No WebGPU: WebKitGTK 2.52 has a WebGPU setting, but turning it on still gives the page no `navigator.gpu` |
+
+### Features
+
 **Windows.** Create, show, hide, move, resize, maximize, minimize and fullscreen windows, and read their placement. `bind_window_before_close` lets the app ask before a window closes. `get_displays` lists the monitors, and `WindowCreateOptions.display_index` picks one.
 
 **Title bar.** By default LaVista draws a title bar with the window's icon, title and controls. `set_window_titlebar` replaces it with your own HTML, and `set_window_drag_strip` lets part of the page drag the window instead.
@@ -131,8 +143,12 @@ ctest --preset LaVista-arm64-darwin
 
 Examples and tests build when LaVista is the top-level project. `TestSuite` holds the tests that need no window (the navigation policy, file-dialog filters, JSON helpers and the embedded-bundle format). `WindowTests` opens a real window and checks the round trips between C++ and the page: function calls, events both ways, script evaluation, title and size, file drops and binary data. It needs a desktop session, so configure with `-DLAVISTA_WINDOW_TESTS=ON` to make `ctest` run it; CI does this on every platform, under Xvfb on Linux. `LAVISTA_TEST_AFFORDANCES`, on by default, compiles in the hooks tests use to drive a window, such as running scripts and faking file drops. Turn it off for release builds; the API stays the same.
 
+After changing code, commit it and run `python3 tools/authorship_map.py` to update the [AI-Human Map](AI-Human-Map.md). CI checks that it is up to date.
+
+## Dependencies
+
+[webview](https://github.com/webview/webview) and [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) are downloaded at build time and keep their own licenses. `stb_image.h` from [stb](https://github.com/nothings/stb) is copied into [third_party/stb](third_party/stb), under its MIT or public domain license.
+
 ## License
 
 Copyright © 2026 IASoft (PVT) LTD. Licensed under the [Apache License, Version 2.0](LICENSE).
-
-[webview](https://github.com/webview/webview) and [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) are downloaded at build time and keep their own licenses. `stb_image.h` from [stb](https://github.com/nothings/stb) is copied into [third_party/stb](third_party/stb), under its MIT or public domain license.
