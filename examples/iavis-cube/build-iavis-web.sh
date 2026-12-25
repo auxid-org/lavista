@@ -18,7 +18,7 @@ out="$here/spa/iavis"
 command -v emcmake >/dev/null || { echo "emcmake not found: activate emsdk first (source emsdk_env.sh)" >&2; exit 1; }
 
 if [ ! -d "$work/.git" ]; then
-  git clone https://github.com/auxid-org/IAVis.git "$work"
+  git clone https://github.com/auxid-org/iavis.git "$work"
 fi
 git -C "$work" fetch --quiet origin "$IAVIS_COMMIT"
 git -C "$work" checkout --quiet "$IAVIS_COMMIT"

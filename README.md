@@ -12,7 +12,7 @@
   </p>
 </div>
 
-LaVista is a C++20 library for desktop apps whose window content is a web page. You write the app logic in C++ and the interface as a single-page app (SPA), and LaVista puts the SPA in a native window. It uses the webview the operating system already has, so an app ships without a browser engine of its own. It is built on [Auxid](https://github.com/auxid-org/Auxid), and the API is free functions in the `LaVista` namespace, from `import lavista;`.
+LaVista is a C++20 library for desktop apps whose window content is a web page. You write the app logic in C++ and the interface as a single-page app (SPA), and LaVista puts the SPA in a native window. It uses the webview the operating system already has, so an app ships without a browser engine of its own. It is built on [Auxid](https://github.com/auxid-org/libauxid), and the API is free functions in the `LaVista` namespace, from `import lavista;`.
 
 <div align="center">
   <img src="example.png" alt="The iavis-cube example on macOS" width="640"/>
@@ -43,7 +43,7 @@ include(FetchContent)
 
 FetchContent_Declare(
   LaVista
-  GIT_REPOSITORY https://github.com/auxid-org/LaVista.git
+  GIT_REPOSITORY https://github.com/auxid-org/lavista.git
   GIT_TAG        main  # pin a commit
 )
 FetchContent_MakeAvailable(LaVista)
@@ -97,7 +97,7 @@ auto main() -> int
 
 The page is plain HTML, CSS and JavaScript, with no build step needed. LaVista serves the folder to the webview and draws a title bar with the window controls above it. [examples/hello-lavista](examples/hello-lavista) is this program with a small page.
 
-[examples/iavis-cube](examples/iavis-cube) runs [IAVis](https://github.com/auxid-org/IAVis)' WebGPU cube, built to WebAssembly, inside a LaVista window. The C++ host passes the page its starting settings (`--no-shadows`) and shows the frame rate the page reports in the window title. Run `examples/iavis-cube/build-iavis-web.sh` once, with emsdk 7.0.1 active, to build the IAVis files; without them the page says what is missing. It draws on macOS (WKWebView). WebView2 on Windows has WebGPU as well, but this has only been run in a VM without a GPU, where the page reports that there is no adapter. WebKitGTK on Linux has no WebGPU yet, and the page says so.
+[examples/iavis-cube](examples/iavis-cube) runs [IAVis](https://github.com/auxid-org/iavis)' WebGPU cube, built to WebAssembly, inside a LaVista window. The C++ host passes the page its starting settings (`--no-shadows`) and shows the frame rate the page reports in the window title. Run `examples/iavis-cube/build-iavis-web.sh` once, with emsdk 7.0.1 active, to build the IAVis files; without them the page says what is missing. It draws on macOS (WKWebView). WebView2 on Windows has WebGPU as well, but this has only been run in a VM without a GPU, where the page reports that there is no adapter. WebKitGTK on Linux has no WebGPU yet, and the page says so.
 
 ## What's in it
 
