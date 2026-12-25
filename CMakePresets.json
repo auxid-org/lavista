@@ -24,42 +24,6 @@
       }
     },
     {
-      "name": "LaVista-x64-linux-gcc",
-      "displayName": "LaVista Linux x64 (GCC 15.2)",
-      "inherits": "x64-linux-gcc",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-linux-gcc.cmake"
-      }
-    },
-    {
-      "name": "LaVista-arm64-linux-gcc",
-      "displayName": "LaVista Linux ARM64 (GCC 15.2 Cross)",
-      "inherits": "arm64-linux-gcc",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-linux-gcc.cmake"
-      }
-    },
-    {
-      "name": "LaVista-x64-windows-mingw-gcc",
-      "displayName": "LaVista Windows x64 (MinGW GCC 15.2)",
-      "inherits": "x64-windows-mingw-gcc",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-mingw-gcc.cmake"
-      }
-    },
-    {
-      "name": "LaVista-x64-windows-msvc",
-      "displayName": "LaVista Windows x64 (Ninja MSVC)",
-      "inherits": "x64-windows-msvc",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
-      }
-    },
-    {
       "name": "LaVista-x64-windows-clang",
       "displayName": "LaVista Windows x64 (Ninja Clang)",
       "inherits": "x64-windows-clang",
@@ -75,33 +39,6 @@
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-windows-clang.cmake"
-      }
-    },
-    {
-      "name": "LaVista-arm64-windows-msvc",
-      "displayName": "LaVista Windows ARM64 (Ninja MSVC)",
-      "inherits": "arm64-windows-msvc",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "LaVista-x64-windows",
-      "displayName": "LaVista Windows x64 (Visual Studio 2026)",
-      "inherits": "x64-windows",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "LaVista-arm64-windows",
-      "displayName": "LaVista Windows ARM64 (Visual Studio 2026)",
-      "inherits": "arm64-windows",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-windows-msvc.cmake"
       }
     },
     {
@@ -133,40 +70,12 @@
       "configurePreset": "LaVista-arm64-linux"
     },
     {
-      "name": "LaVista-x64-linux-gcc",
-      "configurePreset": "LaVista-x64-linux-gcc"
-    },
-    {
-      "name": "LaVista-arm64-linux-gcc",
-      "configurePreset": "LaVista-arm64-linux-gcc"
-    },
-    {
-      "name": "LaVista-x64-windows-mingw-gcc",
-      "configurePreset": "LaVista-x64-windows-mingw-gcc"
-    },
-    {
-      "name": "LaVista-x64-windows-msvc",
-      "configurePreset": "LaVista-x64-windows-msvc"
-    },
-    {
       "name": "LaVista-x64-windows-clang",
       "configurePreset": "LaVista-x64-windows-clang"
     },
     {
       "name": "LaVista-arm64-windows-clang",
       "configurePreset": "LaVista-arm64-windows-clang"
-    },
-    {
-      "name": "LaVista-arm64-windows-msvc",
-      "configurePreset": "LaVista-arm64-windows-msvc"
-    },
-    {
-      "name": "LaVista-x64-windows",
-      "configurePreset": "LaVista-x64-windows"
-    },
-    {
-      "name": "LaVista-arm64-windows",
-      "configurePreset": "LaVista-arm64-windows"
     },
     {
       "name": "LaVista-wasm32-emscripten",
@@ -181,38 +90,6 @@
     {
       "name": "LaVista-x64-linux",
       "configurePreset": "LaVista-x64-linux",
-      "configuration": "Release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "LaVista-x64-linux-gcc",
-      "configurePreset": "LaVista-x64-linux-gcc",
-      "configuration": "Release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "LaVista-x64-windows-mingw-gcc",
-      "configurePreset": "LaVista-x64-windows-mingw-gcc",
-      "configuration": "Release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "LaVista-x64-windows",
-      "configurePreset": "LaVista-x64-windows",
-      "configuration": "Release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "LaVista-x64-windows-msvc",
-      "configurePreset": "LaVista-x64-windows-msvc",
       "configuration": "Release",
       "output": {
         "outputOnFailure": true
