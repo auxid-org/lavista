@@ -79,7 +79,7 @@ namespace LaVista::_internal
         filesystem::fs::remove(temp_html, ec);
         return shown;
       }
-      if (window != nullptr)
+      if (is_open(window))
       {
         window_ptr(window)->temp_files.push_back(temp_html);
       }

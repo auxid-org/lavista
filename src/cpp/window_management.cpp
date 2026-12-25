@@ -319,7 +319,7 @@ namespace LaVista
 
   static auto drain_unbound_webview_bindings(Window window, webview_t sender) -> Result<void>
   {
-    if (window == nullptr || sender == nullptr)
+    if (!is_open(window) || sender == nullptr)
     {
       return fail("Cannot drain bindings for a null webview");
     }
@@ -366,7 +366,7 @@ namespace LaVista
   static auto binding_thunk(const char *id, const char *req, void *arg) -> void
   {
     auto *ctx = static_cast<BindingContext_T *>(arg);
-    if (ctx == nullptr || ctx->window == nullptr)
+    if (ctx == nullptr || !is_open(ctx->window))
     {
       return;
     }
@@ -388,7 +388,7 @@ namespace LaVista
   static auto json_binding_thunk(const char *id, const char *req, void *arg) -> void
   {
     auto *ctx = static_cast<JsonBindingContext_T *>(arg);
-    if (ctx == nullptr || ctx->window == nullptr)
+    if (ctx == nullptr || !is_open(ctx->window))
     {
       return;
     }
@@ -424,7 +424,7 @@ namespace LaVista
                                            bool *installed_flag, Box<_internal::DragBindCtx> &ctx_storage)
       -> Result<void>
   {
-    if (window == nullptr || target == nullptr)
+    if (!is_open(window) || target == nullptr)
     {
       return fail("Window is null");
     }
@@ -449,7 +449,7 @@ namespace LaVista
                                                                      (void) req;
                                                                      auto *ctx =
                                                                          static_cast<_internal::DragBindCtx *>(arg);
-                                                                     if (ctx == nullptr || ctx->window == nullptr)
+                                                                     if (ctx == nullptr || !is_open(ctx->window))
                                                                      {
                                                                        return;
                                                                      }
@@ -532,7 +532,7 @@ namespace LaVista
    */
   static auto apply_titlebar_drag_strip_after_load(Window window, const WindowDragStripOptions &opts) -> Result<void>
   {
-    if (window == nullptr || window_ptr(window)->titlebar_webview == nullptr)
+    if (!is_open(window) || window_ptr(window)->titlebar_webview == nullptr)
     {
       return fail("Title bar is not active");
     }
@@ -558,7 +558,7 @@ namespace LaVista
 
   static auto apply_window_drag_strip(Window window, const WindowDragStripOptions &opts) -> Result<void>
   {
-    if (window == nullptr || window_ptr(window)->webview == nullptr)
+    if (!is_open(window) || window_ptr(window)->webview == nullptr)
     {
       return fail("Window is null");
     }
@@ -591,7 +591,7 @@ namespace LaVista
 
   static auto install_window_chrome_bindings(Window window, webview_t sender) -> Result<void>
   {
-    if (window == nullptr || sender == nullptr)
+    if (!is_open(window) || sender == nullptr)
     {
       return fail("Window is null");
     }
@@ -622,7 +622,7 @@ namespace LaVista
                                                +[](const char *id, const char *req, void *arg) {
                                                  (void) req;
                                                  auto *c = static_cast<_internal::ChromeBindCtx *>(arg);
-                                                 if (c == nullptr || c->window == nullptr)
+                                                 if (c == nullptr || !is_open(c->window))
                                                  {
                                                    return;
                                                  }
@@ -653,7 +653,7 @@ namespace LaVista
                                                             +[](const char *id, const char *req, void *arg) {
                                                               (void) req;
                                                               auto *c = static_cast<_internal::ChromeBindCtx *>(arg);
-                                                              if (c == nullptr || c->window == nullptr)
+                                                              if (c == nullptr || !is_open(c->window))
                                                               {
                                                                 return;
                                                               }
@@ -694,7 +694,7 @@ namespace LaVista
                                                +[](const char *id, const char *req, void *arg) {
                                                  (void) req;
                                                  auto *c = static_cast<_internal::ChromeBindCtx *>(arg);
-                                                 if (c == nullptr || c->window == nullptr)
+                                                 if (c == nullptr || !is_open(c->window))
                                                  {
                                                    return;
                                                  }
@@ -726,7 +726,7 @@ namespace LaVista
             +[](const char *id, const char *req, void *arg) {
               (void) req;
               auto *c = static_cast<_internal::ChromeBindCtx *>(arg);
-              if (c == nullptr || c->window == nullptr)
+              if (c == nullptr || !is_open(c->window))
               {
                 return;
               }
@@ -759,7 +759,7 @@ namespace LaVista
                                                +[](const char *id, const char *req, void *arg) {
                                                  (void) req;
                                                  auto *c = static_cast<_internal::ChromeBindCtx *>(arg);
-                                                 if (c == nullptr || c->window == nullptr)
+                                                 if (c == nullptr || !is_open(c->window))
                                                  {
                                                    return;
                                                  }
@@ -790,7 +790,7 @@ namespace LaVista
 
   static auto detach_titlebar_bindings_and_drain(Window window) -> Result<void>
   {
-    if (window == nullptr || window_ptr(window)->titlebar_webview == nullptr)
+    if (!is_open(window) || window_ptr(window)->titlebar_webview == nullptr)
     {
       return {};
     }
@@ -826,7 +826,7 @@ namespace LaVista
 
   auto set_window_titlebar(Window window, const String &html, i32 height_px) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -990,7 +990,7 @@ namespace LaVista
   auto set_titlebar_theme(Window window, const String &background, const String &foreground, const String &border)
       -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1019,14 +1019,14 @@ namespace LaVista
 
   static auto install_console_forwarding(Window window, webview_t target) -> Result<void>
   {
-    if (window == nullptr || target == nullptr)
+    if (!is_open(window) || target == nullptr)
     {
       return fail("Console forwarding target webview is null");
     }
 
     const auto sink = +[](const char *id, const char *req, void *arg) {
-      const auto window = static_cast<Window>(arg);
-      if (window == nullptr)
+      const auto window = window_from_argument(arg);
+      if (!is_open(window))
       {
         return;
       }
@@ -1051,7 +1051,7 @@ namespace LaVista
       }
       return_window_binding_reply(state, sender, id, 0, "null");
     };
-    AU_TRY_DISCARD(_internal::webview_error_to_result(webview_bind(target, "__lavista_console_sink", sink, window),
+    AU_TRY_DISCARD(_internal::webview_error_to_result(webview_bind(target, "__lavista_console_sink", sink, window_to_argument(window)),
                                                       "webview_bind(__lavista_console_sink)"));
 
     const String script = _internal::console_forward_script();
@@ -1074,7 +1074,7 @@ namespace LaVista
 
   static auto destroy_or_quarantine_failed_window(Window window) -> void
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return;
     }
@@ -1103,7 +1103,7 @@ namespace LaVista
     explicit WindowCreationCleanupScope(Window window) : window_(window) {}
     ~WindowCreationCleanupScope()
     {
-      if (window_ != nullptr)
+      if (is_open(window_))
       {
         destroy_or_quarantine_failed_window(window_);
       }
@@ -1112,10 +1112,10 @@ namespace LaVista
     WindowCreationCleanupScope(const WindowCreationCleanupScope &) = delete;
     auto operator=(const WindowCreationCleanupScope &) -> WindowCreationCleanupScope & = delete;
 
-    auto release() -> void { window_ = nullptr; }
+    auto release() -> void { window_ = {}; }
 
   private:
-    Window window_ = nullptr;
+    Window window_;
   };
 
   auto create_window(const WindowCreateOptions &options) -> Result<Window>
@@ -1179,7 +1179,7 @@ namespace LaVista
         auto native_error = std::move(native_result.unwrap_err());
         if (state->webview != nullptr)
         {
-          Window partial = static_cast<Window>(state.release());
+          Window partial = state.release()->handle;
           destroy_or_quarantine_failed_window(partial);
         }
         return fail(std::move(native_error));
@@ -1191,7 +1191,7 @@ namespace LaVista
     if (set_title_result.is_err())
     {
       auto title_error = std::move(set_title_result.unwrap_err());
-      Window partial = static_cast<Window>(state.release());
+      Window partial = state.release()->handle;
       destroy_or_quarantine_failed_window(partial);
       return fail(std::move(title_error));
     }
@@ -1200,13 +1200,13 @@ namespace LaVista
       auto post_result = _internal::platform_apply_post_webview_setup(*state, width, height);
       if (post_result.is_err())
       {
-        Window w = static_cast<Window>(state.release());
+        Window w = state.release()->handle;
         destroy_or_quarantine_failed_window(w);
         return fail(std::move(post_result.unwrap_err()));
       }
     }
 
-    Window window = static_cast<Window>(state.release());
+    Window window = state.release()->handle;
     WindowCreationCleanupScope failed_creation_cleanup(window);
 
     // Restore maximized state now that the window and webview are set up. Done here
@@ -1487,7 +1487,7 @@ namespace LaVista
 
   auto show_window(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1496,7 +1496,7 @@ namespace LaVista
 
   auto hide_window(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1505,7 +1505,7 @@ namespace LaVista
 
   auto request_window_close(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1515,7 +1515,7 @@ namespace LaVista
 
   auto destroy_window(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1639,7 +1639,7 @@ namespace LaVista
 
   auto update_window(Window window) -> bool
   {
-    if (window == nullptr || !window_ptr(window)->running || window_ptr(window)->webview == nullptr)
+    if (!is_open(window) || !window_ptr(window)->running || window_ptr(window)->webview == nullptr)
     {
       return false;
     }
@@ -1697,7 +1697,7 @@ namespace LaVista
 
   auto wait_for_events(Window window, u32 timeout_ms) -> void
   {
-    if (window == nullptr || !window_ptr(window)->running || window_ptr(window)->webview == nullptr)
+    if (!is_open(window) || !window_ptr(window)->running || window_ptr(window)->webview == nullptr)
     {
       return;
     }
@@ -1707,7 +1707,7 @@ namespace LaVista
 
   auto get_window_size(Window window) -> Result<Pair<i32, i32>>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1718,7 +1718,7 @@ namespace LaVista
 
   auto get_window_position(Window window) -> Result<Pair<i32, i32>>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1729,7 +1729,7 @@ namespace LaVista
 
   auto get_window_placement(Window window) -> Result<WindowPlacement>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1738,7 +1738,7 @@ namespace LaVista
 
   auto get_window_title(Window window) -> Result<String>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1748,7 +1748,7 @@ namespace LaVista
   auto eval_window_script(Window window, const String &javascript) -> Result<void>
   {
 #if LAVISTA_TEST_AFFORDANCES
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1770,7 +1770,7 @@ namespace LaVista
 
   auto focus_window_content(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1783,7 +1783,7 @@ namespace LaVista
 
   auto get_window_native_handle(Window window) -> Result<u64>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1802,7 +1802,7 @@ namespace LaVista
 
   auto window_has_input_focus(Window window) -> bool
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return false;
     }
@@ -1811,7 +1811,7 @@ namespace LaVista
 
   auto set_window_title(Window window, const String &title) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1842,7 +1842,7 @@ namespace LaVista
 
   auto set_window_size(Window window, i32 width, i32 height) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1863,7 +1863,7 @@ namespace LaVista
 
   auto set_window_position(Window window, i32 x, i32 y) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1887,7 +1887,7 @@ namespace LaVista
 
   auto minimize_window(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1897,7 +1897,7 @@ namespace LaVista
 
   auto maximize_window(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1907,7 +1907,7 @@ namespace LaVista
 
   auto unmaximize_window(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1917,7 +1917,7 @@ namespace LaVista
 
   auto is_window_maximized(Window window) -> Result<bool>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1926,7 +1926,7 @@ namespace LaVista
 
   auto set_window_fullscreen(Window window, bool fullscreen) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1935,7 +1935,7 @@ namespace LaVista
 
   auto is_window_fullscreen(Window window) -> Result<bool>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1944,7 +1944,7 @@ namespace LaVista
 
   auto move_window_top(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1954,7 +1954,7 @@ namespace LaVista
 
   auto focus_window(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1982,7 +1982,7 @@ namespace LaVista
   auto bind_window_event(Window window, const String &event, Function<auto(const String &)->void> callback)
       -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2020,7 +2020,7 @@ namespace LaVista
 
   auto unbind_window_event(Window window, const String &event) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2047,7 +2047,7 @@ namespace LaVista
   auto bind_window_function(Window window, const String &name, Function<auto(const String &)->String> handler)
       -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2092,7 +2092,7 @@ namespace LaVista
 
   auto unbind_window_function(Window window, const String &name) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2124,7 +2124,7 @@ namespace LaVista
 
   auto bind_window_menu_button(Window window, Function<auto()->void> callback) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2136,7 +2136,7 @@ namespace LaVista
 
   auto unbind_window_menu_button(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2147,7 +2147,7 @@ namespace LaVista
 
   auto bind_window_before_close(Window window, Function<auto()->void> callback) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2159,7 +2159,7 @@ namespace LaVista
 
   auto unbind_window_before_close(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2170,7 +2170,7 @@ namespace LaVista
 
   auto confirm_window_close(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2190,7 +2190,7 @@ namespace LaVista
 
   auto cancel_window_close(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2210,7 +2210,7 @@ namespace LaVista
 
   auto extend_window_close(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2229,7 +2229,7 @@ namespace LaVista
 
   auto dispatch_window_event(Window window, const String &event_name, const String &detail_json) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2278,7 +2278,7 @@ namespace LaVista
     (void) paths;
     return fail("test affordances are not compiled into this build");
 #else
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }

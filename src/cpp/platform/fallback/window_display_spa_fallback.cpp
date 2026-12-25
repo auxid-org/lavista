@@ -200,7 +200,7 @@ namespace LaVista::_internal
   }
   auto notify_window_state_event(Window window, u8 kind) -> void
   {
-    if (g_window_event_listener && window != nullptr)
+    if (g_window_event_listener && is_open(window))
     {
       (*g_window_event_listener)(window, kind);
     }
@@ -218,7 +218,7 @@ namespace LaVista::_internal
   }
   auto notify_renderer_death(Window window, u8 reason) -> void
   {
-    if (g_renderer_death_listener && window != nullptr)
+    if (g_renderer_death_listener && is_open(window))
     {
       (*g_renderer_death_listener)(window, reason);
     }
@@ -226,7 +226,7 @@ namespace LaVista::_internal
 
   auto platform_close_window(Window window) -> void
   {
-    if (window != nullptr)
+    if (is_open(window))
     {
       window_ptr(window)->close_confirmed = true;
       window_ptr(window)->close_teardown_requested = true;

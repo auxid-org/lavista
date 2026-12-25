@@ -45,7 +45,7 @@ namespace
 
   struct Harness
   {
-    LaVista::Window window{nullptr};
+    LaVista::Window window;
     std::map<std::string, std::string> reports; // stage -> last JSON seen for it
     int failures{0};
     int checks{0};
@@ -167,7 +167,7 @@ namespace
 
     AU_TRY_VAR(window, LaVista::create_window(options));
     h.window = window;
-    h.check(window != nullptr, "create_window returns a window");
+    h.check(window != LaVista::Window(), "create_window returns a window");
 
     AU_TRY_DISCARD(LaVista::bind_window_event(window, "lv_test_report", [&h](const String &args) {
       const std::string json = unwrap_single_string_arg(std::string(args.c_str()));
@@ -302,9 +302,15 @@ namespace
 
     // 8. Clean shutdown.
     auto destroyed = LaVista::destroy_window(window);
-    h.window = nullptr;
     h.check(destroyed.is_ok(), "destroy_window succeeds",
             destroyed.is_err() ? std::string(destroyed.unwrap_err().describe().c_str()) : std::string{});
+
+    // The handle is still here, and names nothing.
+    h.check(LaVista::destroy_window(window).is_err() && LaVista::set_window_title(window, "x").is_err() &&
+                LaVista::eval_window_script(window, "1").is_err() && LaVista::get_window_size(window).is_err() &&
+                !LaVista::update_window(window),
+            "a destroyed window cannot be used");
+    h.window = {};
     return {};
   }
 } // namespace

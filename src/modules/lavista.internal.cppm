@@ -20,6 +20,7 @@ module;
 #include <auxid/macros.hpp>
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -47,13 +48,13 @@ export namespace LaVista
   {
     struct DragBindCtx
     {
-      Window window = nullptr;
+      Window window;
       webview_t sender = nullptr;
     };
 
     struct ChromeBindCtx
     {
-      Window window = nullptr;
+      Window window;
       webview_t sender = nullptr;
     };
   } // namespace _internal
@@ -94,18 +95,29 @@ export namespace LaVista
 
   struct BindingContext_T
   {
-    Window window = nullptr;
+    Window window;
     String event;
   };
 
   struct JsonBindingContext_T
   {
-    Window window = nullptr;
+    Window window;
     String name;
   };
 
+  /// The windows that exist, so that a Window that is left over from an old one finds nothing. For the main thread only.
+  struct Window_T;
+  auto register_window(Window_T *state) -> Window;
+  auto unregister_window(Window window) -> void;
+
   struct Window_T
   {
+    Window_T() : handle(register_window(this)) {}
+    ~Window_T() { unregister_window(handle); }
+    Window_T(const Window_T &) = delete;
+    auto operator=(const Window_T &) -> Window_T & = delete;
+
+    const Window handle;
     webview_t webview = nullptr;
     String title;
     i32 width = 0;
@@ -188,9 +200,25 @@ export namespace LaVista
     String pending_spa_url{};
   };
 
-  [[nodiscard]] inline auto window_ptr(Window handle) noexcept -> Window_T *
+  /// Null if the window does not exist any more.
+  [[nodiscard]] auto window_ptr(Window window) -> Window_T *;
+
+  [[nodiscard]] inline auto is_open(Window window) -> bool
   {
-    return static_cast<Window_T *>(handle);
+    return window_ptr(window) != nullptr;
+  }
+
+  /// What a callback of the system or the webview gets as its argument, to find the window again. It is the number, not
+  /// an address, so a callback that comes after the window is gone finds nothing.
+  [[nodiscard]] inline auto window_to_argument(Window window) -> void *
+  {
+    static_assert(sizeof(void *) >= sizeof(u64), "the number of a window has to fit into a pointer");
+    return reinterpret_cast<void *>(static_cast<std::uintptr_t>(window.id()));
+  }
+
+  [[nodiscard]] inline auto window_from_argument(const void *argument) -> Window
+  {
+    return Window(reinterpret_cast<std::uintptr_t>(argument));
   }
 
   namespace _internal
@@ -667,7 +695,7 @@ export namespace LaVista
 
     // Writes html_document to a temp file and navigates `w` to it. When `window` is non-null the
     // temp path is tracked in Window_T::temp_files for cleanup on window destroy. Popups are not
-    // Window_T, so they pass `window == nullptr` and receive the temp path via `out_temp_path`
+    // Window_T, so they pass `!is_open(window)` and receive the temp path via `out_temp_path`
     // (when non-null) to delete it themselves on WM_DESTROY.
     auto load_inline_html_into_webview(Window window, webview_t w, const String &html_document,
                                        filesystem::Path *out_temp_path = nullptr) -> Result<void>;

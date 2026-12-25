@@ -53,7 +53,7 @@ namespace LaVista::_internal
   {
     auto native_window(Window window) -> void *
     {
-      return window == nullptr ? nullptr : window_ptr(window)->platform.native_window;
+      return !is_open(window) ? nullptr : window_ptr(window)->platform.native_window;
     }
 
     auto request_window_close(Window_T *state) -> void
@@ -79,7 +79,7 @@ namespace LaVista::_internal
 
   extern "C" bool lavista_macos_window_should_close(void *window_state)
   {
-    auto *const state = static_cast<Window_T *>(window_state);
+    auto *const state = window_ptr(window_from_argument(window_state));
     if (state == nullptr)
     {
       return true;
@@ -159,7 +159,7 @@ namespace LaVista::_internal
       return fail("webview returned incomplete Cocoa native handles");
     }
     state.platform.native_container = lavista_macos_configure_window(
-        state.platform.native_window, &state, window_x, window_y, width, height, start_hidden, title.c_str(),
+        state.platform.native_window, window_to_argument(state.handle), window_x, window_y, width, height, start_hidden, title.c_str(),
         icon_path.c_str());
     if (state.platform.native_container == nullptr)
     {
@@ -182,8 +182,9 @@ namespace LaVista::_internal
     lavista_macos_install_external_drop_capture(state.platform.content_view);
     // ...and the synchronous drag-OUT staging channel, which replaces the racy JS binding hop.
     lavista_macos_install_sync_drag_stage(state.platform.content_view);
-    lavista_macos_install_os_event_sources(state.platform.native_window, state.platform.content_view, &state);
-    platform_layout_webviews(static_cast<Window>(&state));
+    lavista_macos_install_os_event_sources(state.platform.native_window, state.platform.content_view,
+                                          window_to_argument(state.handle));
+    platform_layout_webviews(state.handle);
     return {};
   }
 
@@ -211,7 +212,7 @@ namespace LaVista::_internal
 
   auto platform_prepare_content_webview_destroy(Window window) -> void
   {
-    if (window != nullptr)
+    if (is_open(window))
     {
       auto *state = window_ptr(window);
       lavista_macos_prepare_content_webview_destroy(state->platform.native_window, state->platform.content_view);
@@ -229,7 +230,7 @@ namespace LaVista::_internal
 
   auto platform_destroy_native(Window window) -> void
   {
-    if (window != nullptr)
+    if (is_open(window))
     {
       window_ptr(window)->platform = {};
     }
@@ -237,7 +238,7 @@ namespace LaVista::_internal
 
   auto platform_pump_events(Window window) -> bool
   {
-    return window != nullptr && window_ptr(window)->platform.native_window != nullptr && lavista_macos_pump_event();
+    return is_open(window) && window_ptr(window)->platform.native_window != nullptr && lavista_macos_pump_event();
   }
   auto platform_native_window_id(Window window) -> u64
   {
@@ -274,7 +275,7 @@ namespace LaVista::_internal
 
   auto platform_sync_window_frame_from_native(Window window) -> void
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return;
     }
@@ -292,7 +293,7 @@ namespace LaVista::_internal
 
   auto platform_get_window_placement(Window window) -> Result<WindowPlacement>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -380,7 +381,7 @@ namespace LaVista::_internal
   }
   auto notify_window_state_event(Window window, u8 kind) -> void
   {
-    if (g_window_event_listener && window != nullptr)
+    if (g_window_event_listener && is_open(window))
     {
       (*g_window_event_listener)(window, kind);
     }
@@ -399,7 +400,7 @@ namespace LaVista::_internal
   }
   auto notify_renderer_death(Window window, u8 reason) -> void
   {
-    if (g_renderer_death_listener && window != nullptr)
+    if (g_renderer_death_listener && is_open(window))
     {
       (*g_renderer_death_listener)(window, reason);
     }
@@ -414,19 +415,19 @@ namespace LaVista::_internal
   // user-driven path into those states to miss.
   extern "C" void lavista_macos_window_state_changed(void *window_state)
   {
-    notify_window_state_event(static_cast<Window>(window_state), 0 /* StateChanged (focus) */);
+    notify_window_state_event(window_from_argument(window_state), 0 /* StateChanged (focus) */);
   }
 
   // Monitor topology or resolution changed. Peer of the win64 WM_DISPLAYCHANGE arm.
   extern "C" void lavista_macos_display_changed(void *window_state)
   {
-    notify_window_state_event(static_cast<Window>(window_state), 1 /* DisplayChanged */);
+    notify_window_state_event(window_from_argument(window_state), 1 /* DisplayChanged */);
   }
 
   // Woken from sleep. Peer of the win64 WM_POWERBROADCAST/PBT_APMRESUMEAUTOMATIC arm.
   extern "C" void lavista_macos_system_resumed(void *window_state)
   {
-    notify_window_state_event(static_cast<Window>(window_state), 2 /* Resumed */);
+    notify_window_state_event(window_from_argument(window_state), 2 /* Resumed */);
   }
 
   // The OS colour-scheme preference moved. Peer of the win64
@@ -436,7 +437,7 @@ namespace LaVista::_internal
   // platform_query_color_scheme, which reads the very sources this observes.
   extern "C" void lavista_macos_color_scheme_changed(void *window_state)
   {
-    notify_window_state_event(static_cast<Window>(window_state), 3 /* ColorSchemeChanged */);
+    notify_window_state_event(window_from_argument(window_state), 3 /* ColorSchemeChanged */);
   }
 
   // Defined in window_platform_macos.mm (ObjC++). Reads NSApp.effectiveAppearance (dark) and
@@ -536,11 +537,11 @@ namespace LaVista::_internal
    */
   extern "C" void lavista_macos_renderer_died(void *window_state)
   {
-    notify_renderer_death(static_cast<Window>(window_state), 0 /* Crashed */);
+    notify_renderer_death(window_from_argument(window_state), 0 /* Crashed */);
   }
   auto platform_close_window(Window window) -> void
   {
-    request_window_close(window == nullptr ? nullptr : window_ptr(window));
+    request_window_close(!is_open(window) ? nullptr : window_ptr(window));
   }
   auto platform_apply_window_frame_theme(Window window, bool dark, u32 border_rgb) -> void
   {
@@ -861,7 +862,7 @@ namespace LaVista::_internal
                      std::move(html_res).unwrap() + "</body></html>";
         // window==nullptr: popups aren't Window_T, so capture the temp path here and
         // delete it in lavista_macos_popup_will_close.
-        (void) load_inline_html_into_webview(nullptr, tb, doc, &state->titlebar_temp_html);
+        (void) load_inline_html_into_webview({}, tb, doc, &state->titlebar_temp_html);
       }
       (void) webview_init(tb, MAC_POPUP_DRAG_JS);
       (void) webview_eval(tb, MAC_POPUP_DRAG_JS);
@@ -925,7 +926,7 @@ namespace LaVista::_internal
 
   auto platform_create_titlebar_webview(Window window) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -948,7 +949,7 @@ namespace LaVista::_internal
 
   auto platform_destroy_titlebar_webview(Window window) -> Result<void>
   {
-    if (window == nullptr || window_ptr(window)->titlebar_webview == nullptr)
+    if (!is_open(window) || window_ptr(window)->titlebar_webview == nullptr)
     {
       return {};
     }
@@ -973,7 +974,7 @@ namespace LaVista::_internal
 
   auto platform_layout_webviews(Window window) -> void
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return;
     }
@@ -1210,7 +1211,7 @@ namespace LaVista::_internal
 
   auto platform_install_new_window_handler(Window window) -> void
   {
-    if (window != nullptr)
+    if (is_open(window))
     {
       lavista_macos_install_new_window_handler(window_ptr(window)->platform.content_view);
     }

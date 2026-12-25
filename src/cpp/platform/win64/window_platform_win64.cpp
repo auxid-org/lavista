@@ -566,7 +566,7 @@ namespace LaVista::_internal
             const std::lock_guard<std::mutex> lock(g_file_drag_mutex);
             g_file_drag_running = false;
           }
-          if (window != nullptr && window_ptr(window)->webview != nullptr)
+          if (is_open(window) && window_ptr(window)->webview != nullptr)
           {
             (void) webview_eval(
                 window_ptr(window)->webview,
@@ -632,7 +632,7 @@ namespace LaVista::_internal
       wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
       wc.hbrBackground = reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
       wc.lpfnWndProc = +[](HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param) -> LRESULT {
-        Window state = reinterpret_cast<Window>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        Window state = window_from_argument(reinterpret_cast<const void *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA)));
         switch (msg)
         {
         case WM_ERASEBKGND:
@@ -644,7 +644,7 @@ namespace LaVista::_internal
           win64_run_pending_file_drag(state);
           return 0;
         case WM_SIZE: {
-          if (state != nullptr)
+          if (is_open(state))
           {
             _internal::platform_layout_webviews(state);
             // S5 3C: surface maximize/restore/minimize transitions to the embedder.
@@ -656,7 +656,7 @@ namespace LaVista::_internal
           return 0;
         }
         case WM_ACTIVATE: {
-          if (state != nullptr)
+          if (is_open(state))
           {
             _internal::notify_window_state_event(state, 0 /* StateChanged (focus) */);
           }
@@ -664,21 +664,21 @@ namespace LaVista::_internal
         }
         case WM_DISPLAYCHANGE:
         case WM_DPICHANGED: {
-          if (state != nullptr)
+          if (is_open(state))
           {
             _internal::notify_window_state_event(state, 1 /* DisplayChanged */);
           }
           return DefWindowProcW(hwnd, msg, w_param, l_param);
         }
         case WM_POWERBROADCAST: {
-          if (state != nullptr && w_param == PBT_APMRESUMEAUTOMATIC)
+          if (is_open(state) && w_param == PBT_APMRESUMEAUTOMATIC)
           {
             _internal::notify_window_state_event(state, 2 /* Resumed */);
           }
           return DefWindowProcW(hwnd, msg, w_param, l_param);
         }
         case WM_SETTINGCHANGE: {
-          if (state != nullptr && l_param != 0 &&
+          if (is_open(state) && l_param != 0 &&
               wcscmp(reinterpret_cast<const wchar_t *>(l_param), L"ImmersiveColorSet") == 0)
           {
             _internal::notify_window_state_event(state, 3 /* ColorSchemeChanged */);
@@ -686,7 +686,7 @@ namespace LaVista::_internal
           return DefWindowProcW(hwnd, msg, w_param, l_param);
         }
         case WM_MOVE: {
-          if (state != nullptr)
+          if (is_open(state))
           {
             RECT r{};
             if (GetWindowRect(hwnd, &r))
@@ -702,7 +702,7 @@ namespace LaVista::_internal
           // close has not been confirmed yet, defer destruction. Run the callback once
           // (it kicks off the SPA's async shutdown) and swallow the message; the window
           // is torn down later via `confirm_window_close` or the `update_window` watchdog.
-          if (state != nullptr)
+          if (is_open(state))
           {
             auto *const win = window_ptr(state);
             if (win->before_close_callback_bound && !win->close_confirmed)
@@ -720,7 +720,7 @@ namespace LaVista::_internal
           // shared binding teardown barrier has drained queued invocations and
           // replies. update_window() reports false after that barrier, and the
           // host then enters destroy_window() for the actual native teardown.
-          if (state != nullptr)
+          if (is_open(state))
           {
             auto *const win = window_ptr(state);
             win->close_confirmed = true;
@@ -733,7 +733,7 @@ namespace LaVista::_internal
           return 0;
         }
         case WM_DESTROY: {
-          if (state != nullptr)
+          if (is_open(state))
           {
             window_ptr(state)->running = false;
           }
@@ -805,8 +805,8 @@ namespace LaVista::_internal
     apply_webview2_native_app_settings(state.webview);
     // D2: observe a renderer/webview content-process death on the content webview and route it to the
     // embedder's renderer-death listener. The host survives it, so this is the only signal of one.
-    attach_webview2_process_failed(state.webview, static_cast<Window>(&state));
-    platform_layout_webviews(static_cast<Window>(&state));
+    attach_webview2_process_failed(state.webview, state.handle);
+    platform_layout_webviews(state.handle);
     return {};
   }
 
@@ -917,7 +917,7 @@ namespace LaVista::_internal
       return fail("webview_create() failed");
     }
 
-    SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&state));
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(window_to_argument(state.handle)));
 
     HWND widget = static_cast<HWND>(webview_get_native_handle(state.webview, WEBVIEW_NATIVE_HANDLE_KIND_UI_WIDGET));
     if (widget != nullptr)
@@ -1104,7 +1104,7 @@ namespace LaVista::_internal
 
   auto platform_native_window_id(Window window) -> u64
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return 0;
     }
@@ -1113,7 +1113,7 @@ namespace LaVista::_internal
 
   auto platform_window_has_input_focus(Window window) -> bool
   {
-    return window != nullptr && GetForegroundWindow() == window_ptr(window)->platform.hwnd;
+    return is_open(window) && GetForegroundWindow() == window_ptr(window)->platform.hwnd;
   }
 
   auto platform_supports(Capability capability) -> bool
@@ -1609,7 +1609,7 @@ namespace LaVista::_internal
 
   auto notify_window_state_event(Window window, u8 kind) -> void
   {
-    if (g_window_event_listener && window != nullptr)
+    if (g_window_event_listener && is_open(window))
     {
       (*g_window_event_listener)(window, kind);
     }
@@ -1628,7 +1628,7 @@ namespace LaVista::_internal
 
   auto notify_renderer_death(Window window, u8 reason) -> void
   {
-    if (g_renderer_death_listener && window != nullptr)
+    if (g_renderer_death_listener && is_open(window))
     {
       (*g_renderer_death_listener)(window, reason);
     }
@@ -1741,7 +1741,7 @@ namespace LaVista::_internal
 {
   auto platform_post_binary_data(Window window, const Span<const u8> &buffer) -> Result<String>
   {
-    if (window == nullptr || window_ptr(window)->webview == nullptr)
+    if (!is_open(window) || window_ptr(window)->webview == nullptr)
     {
       return fail("Window or webview is null");
     }
@@ -1849,7 +1849,7 @@ namespace LaVista::_internal
 
   auto platform_begin_file_drag(Window window, StringView paths_utf8) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1922,7 +1922,7 @@ namespace LaVista::_internal
 
   auto platform_write_clipboard_text(Window window, StringView utf8) -> Result<void>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -1973,7 +1973,7 @@ namespace LaVista::_internal
   auto platform_read_clipboard_text(Window window, String &out_utf8) -> Result<void>
   {
     out_utf8.clear();
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }

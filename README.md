@@ -141,7 +141,13 @@ ctest --preset LaVista-arm64-darwin
 | Linux | `LaVista-x64-linux`, `LaVista-arm64-linux` |
 | Windows | `LaVista-x64-windows-clang`, `LaVista-arm64-windows-clang` |
 
-Examples and tests build when LaVista is the top-level project. `TestSuite` holds the tests that need no window (the navigation policy, file-dialog filters, JSON helpers and the embedded-bundle format). `WindowTests` opens a real window and checks the round trips between C++ and the page: function calls, events both ways, script evaluation, title and size, file drops and binary data. It needs a desktop session, so configure with `-DLAVISTA_WINDOW_TESTS=ON` to make `ctest` run it; CI does this on every platform, under Xvfb on Linux. `LAVISTA_TEST_AFFORDANCES`, on by default, compiles in the hooks tests use to drive a window, such as running scripts and faking file drops. Turn it off for release builds; the API stays the same.
+Examples and tests build when LaVista is the top-level project. `TestSuite` holds the tests that need no window (the navigation policy, file-dialog filters, JSON helpers, the embedded-bundle format, the pages and scripts that LaVista writes, and the requests that its macOS page server reads). `WindowTests` opens a real window and checks the round trips between C++ and the page: function calls, events both ways, script evaluation, title and size, file drops and binary data. It needs a desktop session, so configure with `-DLAVISTA_WINDOW_TESTS=ON` to make `ctest` run it; CI does this on every platform, under Xvfb on Linux. `LAVISTA_TEST_AFFORDANCES`, on by default, compiles in the hooks tests use to drive a window, such as running scripts and faking file drops. Turn it off for release builds; the API stays the same.
+
+Code that reads what a page, a file or a bundle says passes the Strict checks of [Auxid](https://github.com/auxid-org/libauxid). The code that talks to the system and the webview is marked as trusted, with the reason, because it works with raw handles that no tool can check. To run the checks, install the [`auxid` command](https://github.com/auxid-org/auxid-cli) and run:
+
+```bash
+auxid validate
+```
 
 After changing code, commit it and run `python3 tools/authorship_map.py` to update the [AI-Human Map](AI-Human-Map.md). CI checks that it is up to date.
 

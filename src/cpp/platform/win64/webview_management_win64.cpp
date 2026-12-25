@@ -555,7 +555,7 @@ namespace LaVista::_internal
                      std::move(html_res).unwrap() + "</body></html>";
         // window==nullptr: popups aren't Window_T, so capture the temp path here and delete it
         // in WM_DESTROY (Window_T::temp_files can't track it).
-        (void) load_inline_html_into_webview(nullptr, tb, doc, &state->titlebar_temp_html);
+        (void) load_inline_html_into_webview({}, tb, doc, &state->titlebar_temp_html);
       }
 
       // Whole-bar drag region. This is the same mousedown-installer shape the main window builds
@@ -989,7 +989,7 @@ namespace LaVista::_internal
         case nav_policy::Verdict::DispatchOpenUri:
         default:
           (void) args->put_Handled(TRUE); // never let WebView2 open a bare popup window
-          if (have_uri && window_ != nullptr && window_ptr(window_)->webview != nullptr)
+          if (have_uri && is_open(window_) && window_ptr(window_)->webview != nullptr)
           {
             const String pct = win64_percent_encode(uri_utf8);
             String js =
@@ -1009,7 +1009,7 @@ namespace LaVista::_internal
 
     private:
       LONG ref_ = 1;
-      Window window_ = nullptr;
+      Window window_;
     };
 
     /**
@@ -1260,7 +1260,7 @@ namespace LaVista::_internal
       }
 
       LONG ref_ = 1;
-      Window parent_ = nullptr;
+      Window parent_;
       HWND hwnd_ = nullptr;
       PopupState *state_ = nullptr;
       ICoreWebView2NewWindowRequestedEventArgs *args_ = nullptr;
@@ -1778,14 +1778,14 @@ namespace LaVista::_internal
       }
 
     private:
-      Window window_{nullptr};
+      Window window_;
       LONG ref_{1};
     };
   } // namespace
 
   auto attach_webview2_process_failed(webview_t w, Window window) -> void
   {
-    if (w == nullptr || window == nullptr)
+    if (w == nullptr || !is_open(window))
     {
       return;
     }
@@ -2523,7 +2523,7 @@ namespace LaVista::_internal
 
   auto platform_install_new_window_handler(Window window) -> void
   {
-    if (window == nullptr || window_ptr(window)->webview == nullptr)
+    if (!is_open(window) || window_ptr(window)->webview == nullptr)
     {
       return;
     }

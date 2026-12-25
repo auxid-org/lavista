@@ -139,7 +139,7 @@ namespace LaVista::_internal
 
     static auto linux_bind_webview_to_window(GtkWidget *webview_widget, Window_T &state) -> void
     {
-      g_object_set_data(G_OBJECT(webview_widget), LAVISTA_WINDOW_STATE_KEY, std::addressof(state));
+      g_object_set_data(G_OBJECT(webview_widget), LAVISTA_WINDOW_STATE_KEY, window_to_argument(state.handle));
     }
 
     static auto linux_window_for_uri_request(WebKitURISchemeRequest *request) -> Window_T *
@@ -149,7 +149,7 @@ namespace LaVista::_internal
       {
         return nullptr;
       }
-      return static_cast<Window_T *>(g_object_get_data(G_OBJECT(webview), LAVISTA_WINDOW_STATE_KEY));
+      return window_ptr(window_from_argument(g_object_get_data(G_OBJECT(webview), LAVISTA_WINDOW_STATE_KEY)));
     }
 
     // ---- Popup (auxiliary window) host state ---------------------------------------
@@ -170,7 +170,7 @@ namespace LaVista::_internal
       filesystem::Path titlebar_temp_html{};
       // The opener; URI-scheme requests from the popup document resolve through it.
       // Nulled by linux_detach_popups_from_window when the opener dies first.
-      Window parent_window{nullptr};
+      Window parent_window;
       guint titlebar_idle_id{0};
       guint close_fallback_timer_id{0};
       // Set once a native close (titlebar button / WM close) has asked the page to
@@ -246,7 +246,7 @@ namespace LaVista::_internal
     // Window_T afterwards.
     static auto linux_detach_popups_from_window(Window window) -> void
     {
-      if (window == nullptr)
+      if (!is_open(window))
       {
         return;
       }
@@ -254,7 +254,7 @@ namespace LaVista::_internal
       {
         if (st != nullptr && st->parent_window == window)
         {
-          st->parent_window = nullptr;
+          st->parent_window = {};
           if (st->content_webview != nullptr)
           {
             g_object_set_data(G_OBJECT(st->content_webview), LAVISTA_WINDOW_STATE_KEY, nullptr);
@@ -577,10 +577,10 @@ namespace LaVista::_internal
        *    installs on the web view -- notify::zoom-level, context-menu, script-dialog --
        *    capture nothing (user data is nullptr) and are widget-lifetime by
        *    construction. */
-      if (window != nullptr)
+      if (is_open(window))
       {
         (void) g_signal_handlers_disconnect_matched(web_view, G_SIGNAL_MATCH_DATA, 0, 0, nullptr, nullptr,
-                                                    static_cast<gpointer>(window));
+                                                    window_to_argument(window));
       }
 
       /* 3. The back-reference the URI-scheme handlers follow
@@ -1016,13 +1016,13 @@ namespace LaVista::_internal
       gtk_window_set_default_size(state.platform.gtk_window, w, h);
       gtk_widget_set_size_request(GTK_WIDGET(state.platform.gtk_window), w, h);
     }
-    platform_layout_webviews(static_cast<Window>(&state));
+    platform_layout_webviews(state.handle);
     return {};
   }
 
   auto platform_get_window_placement(Window window) -> Result<WindowPlacement>
   {
-    if (window == nullptr || window_ptr(window)->platform.gtk_window == nullptr)
+    if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
       return fail("Native window is unavailable");
     }
@@ -1271,7 +1271,7 @@ namespace LaVista::_internal
     // D2: observe a renderer/webview content-process death (crash / OOM). The host survives it, so
     // this signal is the only notice of one; it is routed to the embedder's renderer-death listener.
     g_signal_connect(WEBKIT_WEB_VIEW(content_widget), "web-process-terminated",
-                     G_CALLBACK(linux_on_web_process_terminated), static_cast<Window>(&state));
+                     G_CALLBACK(linux_on_web_process_terminated), window_to_argument(state.handle));
 
     /* Lift the widget out of window_widget's child slot before installing our box, otherwise
      * gtk_window_set_child(window_widget, box) would unparent (and potentially destroy) it. */
@@ -1310,7 +1310,7 @@ namespace LaVista::_internal
     // also gives Linux the same vetoable before-close handshake as Win32/macOS.
     g_signal_connect(G_OBJECT(window_widget), "close-request",
                      G_CALLBACK(+[](GtkWindow *, gpointer user_data) -> gboolean {
-                       Window_T *const window_state = window_ptr(reinterpret_cast<Window>(user_data));
+                       Window_T *const window_state = window_ptr(window_from_argument(user_data));
                        if (window_state == nullptr)
                        {
                          return FALSE;
@@ -1329,10 +1329,10 @@ namespace LaVista::_internal
                        window_state->close_teardown_requested = true;
                        return TRUE;
                      }),
-                     reinterpret_cast<gpointer>(static_cast<Window>(std::addressof(state))));
+                     window_to_argument(state.handle));
 
     g_signal_connect(G_OBJECT(window_widget), "destroy", G_CALLBACK(+[](GtkWidget *, gpointer user_data) {
-                       Window_T *const window_state = window_ptr(reinterpret_cast<Window>(user_data));
+                       Window_T *const window_state = window_ptr(window_from_argument(user_data));
                        if (window_state != nullptr)
                        {
                          window_state->running = false;
@@ -1352,7 +1352,7 @@ namespace LaVista::_internal
                          }
                        }
                      }),
-                     reinterpret_cast<gpointer>(static_cast<Window>(std::addressof(state))));
+                     window_to_argument(state.handle));
 
     linux_gtk_window_move(GTK_WINDOW(window_widget), static_cast<int>(window_x), static_cast<int>(window_y));
     return {};
@@ -1391,7 +1391,7 @@ namespace LaVista::_internal
       if (surface != nullptr && GDK_IS_TOPLEVEL(surface))
       {
         g_signal_connect(surface, "notify::state", G_CALLBACK(linux_on_toplevel_state_notify),
-                         static_cast<gpointer>(window));
+                         window_to_argument(window));
         linux_connect_os_event_sources(window, window_ptr(window)->platform.gtk_window, surface);
         window_ptr(window)->platform.state_handler_connected = true;
       }
@@ -1426,7 +1426,7 @@ namespace LaVista::_internal
 
   auto platform_prepare_content_webview_destroy(Window window) -> void
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return;
     }
@@ -1452,7 +1452,7 @@ namespace LaVista::_internal
       if (surface != nullptr)
       {
         (void) g_signal_handlers_disconnect_matched(surface, G_SIGNAL_MATCH_DATA, 0, 0, nullptr, nullptr,
-                                                    static_cast<gpointer>(window));
+                                                    window_to_argument(window));
       }
       window_ptr(window)->platform.state_handler_connected = false;
     }
@@ -1472,7 +1472,7 @@ namespace LaVista::_internal
 
   auto platform_destroy_native(Window window) -> void
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return;
     }
@@ -1502,7 +1502,7 @@ namespace LaVista::_internal
 
   auto platform_native_window_id(Window window) -> u64
   {
-    if (window == nullptr || window_ptr(window)->platform.gtk_window == nullptr)
+    if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
       return 0;
     }
@@ -1525,7 +1525,7 @@ namespace LaVista::_internal
 
   auto platform_window_has_input_focus(Window window) -> bool
   {
-    if (window == nullptr || window_ptr(window)->platform.gtk_window == nullptr)
+    if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
       return false;
     }
@@ -1618,7 +1618,7 @@ namespace LaVista::_internal
 
   auto platform_sync_window_frame_from_native(Window window) -> void
   {
-    if (window == nullptr || window_ptr(window)->platform.gtk_window == nullptr)
+    if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
       return;
     }
@@ -2070,7 +2070,7 @@ namespace LaVista::_internal
   // feeds the event and the query answers: one observed source of truth.
   static void linux_on_toplevel_state_notify(GObject *, GParamSpec *, gpointer user_data)
   {
-    notify_window_state_event(static_cast<Window>(user_data), 0 /* StateChanged */);
+    notify_window_state_event(window_from_argument(user_data), 0 /* StateChanged */);
   }
 
   /* ---- ColorSchemeChanged, Resumed and DisplayChanged on linux ---------------------
@@ -2093,14 +2093,14 @@ namespace LaVista::_internal
   {
     if (gtk_window == nullptr)
     {
-      return nullptr;
+      return {};
     }
-    return static_cast<Window>(g_object_get_data(G_OBJECT(gtk_window), LAVISTA_GTK_WINDOW_OWNER_KEY));
+    return window_from_argument(g_object_get_data(G_OBJECT(gtk_window), LAVISTA_GTK_WINDOW_OWNER_KEY));
   }
 
   static void linux_raise_for_gtk_window(gpointer gtk_window, u8 kind)
   {
-    if (Window const window = linux_window_from_gtk(gtk_window); window != nullptr)
+    if (Window const window = linux_window_from_gtk(gtk_window); is_open(window))
     {
       notify_window_state_event(window, kind);
     }
@@ -2185,7 +2185,7 @@ namespace LaVista::_internal
     {
       return;
     }
-    g_object_set_data(G_OBJECT(gtk_window), LAVISTA_GTK_WINDOW_OWNER_KEY, static_cast<gpointer>(window));
+    g_object_set_data(G_OBJECT(gtk_window), LAVISTA_GTK_WINDOW_OWNER_KEY, window_to_argument(window));
 
     if (surface != nullptr)
     {
@@ -2297,7 +2297,7 @@ namespace LaVista::_internal
   }
   auto notify_window_state_event(Window window, u8 kind) -> void
   {
-    if (g_window_event_listener && window != nullptr)
+    if (g_window_event_listener && is_open(window))
     {
       (*g_window_event_listener)(window, kind);
     }
@@ -2316,7 +2316,7 @@ namespace LaVista::_internal
   }
   auto notify_renderer_death(Window window, u8 reason) -> void
   {
-    if (g_renderer_death_listener && window != nullptr)
+    if (g_renderer_death_listener && is_open(window))
     {
       (*g_renderer_death_listener)(window, reason);
     }
@@ -2343,7 +2343,7 @@ namespace LaVista::_internal
       mapped = 0; // Crashed
       break;
     }
-    notify_renderer_death(static_cast<Window>(user_data), mapped);
+    notify_renderer_death(window_from_argument(user_data), mapped);
   }
 
   auto platform_close_window(Window window) -> void
@@ -2356,7 +2356,7 @@ namespace LaVista::_internal
 
   auto platform_apply_window_frame_theme(Window window, bool dark, u32) -> void
   {
-    if (window == nullptr || window_ptr(window)->platform.gtk_window == nullptr)
+    if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
       return;
     }
@@ -2566,7 +2566,7 @@ namespace LaVista::_internal
 {
   auto platform_post_binary_data(Window window, const Span<const u8> &buffer) -> Result<String>
   {
-    if (window == nullptr)
+    if (!is_open(window))
     {
       return fail("Window is null");
     }
@@ -2795,7 +2795,7 @@ namespace LaVista::_internal
 
   auto platform_write_clipboard_text(Window window, StringView utf8) -> Result<void>
   {
-    if (window == nullptr || window_ptr(window)->platform.gtk_window == nullptr)
+    if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
       return fail("Native window is unavailable");
     }
@@ -2814,7 +2814,7 @@ namespace LaVista::_internal
   auto platform_read_clipboard_text(Window window, String &out_utf8) -> Result<void>
   {
     out_utf8.clear();
-    if (window == nullptr || window_ptr(window)->platform.gtk_window == nullptr)
+    if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
       return fail("Native window is unavailable");
     }
@@ -2909,7 +2909,7 @@ namespace LaVista::_internal
       /* Same dangling-closure defect as every lib-created engine (see
        * linux_sever_webview_native_callbacks); no Window_T backs a popup, so only the
        * engine-side severing applies. */
-      linux_sever_webview_native_callbacks(state->titlebar_webview, nullptr);
+      linux_sever_webview_native_callbacks(state->titlebar_webview, {});
       GtkWidget *const tb_widget = static_cast<GtkWidget *>(
           webview_get_native_handle(state->titlebar_webview, WEBVIEW_NATIVE_HANDLE_KIND_UI_WIDGET));
       if (tb_widget != nullptr && state->content_box != nullptr &&
@@ -3243,7 +3243,7 @@ namespace LaVista::_internal
                    std::move(html_res).unwrap() + "</body></html>";
       // window==nullptr: popups aren't Window_T, so the temp path is captured in the
       // popup state and deleted at teardown (Window_T::temp_files can't track it).
-      (void) load_inline_html_into_webview(nullptr, tb, doc, &state->titlebar_temp_html);
+      (void) load_inline_html_into_webview({}, tb, doc, &state->titlebar_temp_html);
     }
 
     // Whole-bar drag region: same mousedown-installer shape the main window builds in
@@ -3368,9 +3368,9 @@ namespace LaVista::_internal
     /* URI-scheme requests from the popup document (aux windows clone stylesheets that
      * reference the SPA bundle origin) resolve through the opener's window state;
      * cleared if the opener dies first (linux_detach_popups_from_window). */
-    if (opener != nullptr)
+    if (is_open(opener))
     {
-      g_object_set_data(G_OBJECT(child), LAVISTA_WINDOW_STATE_KEY, static_cast<gpointer>(window_ptr(opener)));
+      g_object_set_data(G_OBJECT(child), LAVISTA_WINDOW_STATE_KEY, window_to_argument(opener));
     }
 
     g_signal_connect(WEBKIT_WEB_VIEW(child), "ready-to-show", G_CALLBACK(on_webkit_popup_ready), state);
@@ -3470,7 +3470,7 @@ namespace LaVista::_internal
   static auto on_webkit_create(WebKitWebView *parent, WebKitNavigationAction *navigation_action, gpointer user_data)
       -> GtkWidget *
   {
-    Window window = static_cast<Window>(user_data);
+    Window window = window_from_argument(user_data);
     WebKitURIRequest *const request = webkit_navigation_action_get_request(navigation_action);
     const char *const uri = request != nullptr ? webkit_uri_request_get_uri(request) : nullptr;
 
@@ -3486,7 +3486,7 @@ namespace LaVista::_internal
       (void) g_app_info_launch_default_for_uri(uri, nullptr, nullptr); // best-effort, like ShellExecute
       break;
     case nav_policy::Verdict::DispatchOpenUri:
-      if (uri != nullptr && window != nullptr && window_ptr(window)->webview != nullptr)
+      if (uri != nullptr && is_open(window) && window_ptr(window)->webview != nullptr)
       {
         // Forward to the page via a CustomEvent (URI percent-encoded so the
         // decodeURIComponent on the SPA side reconstructs it), matching the other platforms.
@@ -3510,7 +3510,7 @@ namespace LaVista::_internal
 
   auto platform_install_new_window_handler(Window window) -> void
   {
-    if (window == nullptr || window_ptr(window)->webview == nullptr)
+    if (!is_open(window) || window_ptr(window)->webview == nullptr)
     {
       return;
     }
@@ -3520,7 +3520,7 @@ namespace LaVista::_internal
     {
       return;
     }
-    g_signal_connect(WEBKIT_WEB_VIEW(content_widget), "create", G_CALLBACK(on_webkit_create), window);
+    g_signal_connect(WEBKIT_WEB_VIEW(content_widget), "create", G_CALLBACK(on_webkit_create), window_to_argument(window));
   }
 
   // WebKitGTK engine version (e.g. "2.44.1"), for the host bootstrap's renderer.engineVersion

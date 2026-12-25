@@ -21,6 +21,8 @@
 
 import lavista;
 
+AU_PROFILE(strict);
+
 #if defined(_WIN32)
 #  include <windows.h>
 #endif

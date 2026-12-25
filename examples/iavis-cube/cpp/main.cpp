@@ -26,10 +26,11 @@
 #include <auxid/macros.hpp>
 
 #include <cstring>
-#include <string>
 #include <utility>
 
 import lavista;
+
+AU_PROFILE(strict);
 
 #if defined(_WIN32)
 #  include <windows.h>
@@ -43,16 +44,11 @@ namespace
   // sends the frame rate. Anything else reads as 0.
   auto first_number_arg(const String &args) -> i32
   {
-    const char *p = args.c_str();
-    while (*p == '[' || *p == ' ')
-    {
-      ++p;
-    }
+    const StringView text = args.trim("[] ");
     i32 value = 0;
-    while (*p >= '0' && *p <= '9')
+    for (usize i = 0; i < text.size() && i < 9 && ascii::is_digit(text[i]); ++i)
     {
-      value = value * 10 + (*p - '0');
-      ++p;
+      value = value * 10 + (text[i] - '0');
     }
     return value;
   }
@@ -80,10 +76,7 @@ auto run_app(bool shadows) -> Result<void>
 
   // Page -> C++, no reply: about once a second the page sends its frame rate, and the title shows it.
   AU_TRY_DISCARD(LaVista::bind_window_event(window, "cube_fps", [window](const String &args) {
-    String title("IAVis on LaVista  ");
-    title += String(std::to_string(first_number_arg(args)).c_str());
-    title += " fps";
-    (void) LaVista::set_window_title(window, title);
+    (void) LaVista::set_window_title(window, String::format("IAVis on LaVista  {} fps", first_number_arg(args)));
   }));
 
   // The page draws with requestAnimationFrame inside the webview, so the host loop can still
@@ -116,6 +109,7 @@ auto WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR lp_cmd_line, int) -> int
   return app_main(lp_cmd_line == nullptr || std::strstr(lp_cmd_line, "--no-shadows") == nullptr);
 }
 #else
+AU_TRUSTED("the system gives main() argc null-terminated texts")
 auto main(int argc, char *argv[]) -> int
 {
   bool shadows = true;

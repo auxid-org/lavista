@@ -36,8 +36,25 @@ export namespace LaVista
 {
   using namespace au;
 
-  /** @brief Opaque native window handle. */
-  using Window = void *;
+  /**
+   * @brief Names a window that `create_window` made. It is a number, so it can be copied and kept.
+   *
+   * After `destroy_window` it names nothing, and every function that gets it returns an error. A number is never used
+   * twice. An empty `Window` never names one.
+   */
+  class Window
+  {
+  public:
+    constexpr Window() = default;
+    constexpr explicit Window(u64 id) : m_id(id) {}
+
+    [[nodiscard]] constexpr auto id() const -> u64 { return m_id; }
+
+    [[nodiscard]] friend constexpr auto operator==(const Window &a, const Window &b) -> bool = default;
+
+  private:
+    u64 m_id = 0;
+  };
 
   /** @brief Metadata for a connected display. */
   struct DisplayInfo

@@ -5,6 +5,7 @@ add_library(LaVista STATIC
     cpp/page_server.cpp
     cpp/page_files.cpp
     cpp/window_management.cpp
+    cpp/window_registry.cpp
     cpp/file_dialogs.cpp
     cpp/native_file_dialogs.cpp
     cpp/bundle_pack.cpp

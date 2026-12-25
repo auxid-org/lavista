@@ -25,6 +25,8 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <functional>
 #include <string>
 #include <vector>
@@ -33,6 +35,8 @@ export module lavista;
 
 export import auxid;
 export import lavista.definitions;
+
+AU_PROFILE(strict);
 
 export namespace LaVista
 {
