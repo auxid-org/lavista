@@ -41,21 +41,23 @@ export namespace LaVista
   /**
    * @brief Opens a native file picker for a single file.
    *
-   * @param filters NFD filter pairs (description, extension pattern, …); may be empty.
+   * @param filters Groups of extensions, such as `"png,jpg"`; may be empty. An extension with a character that no
+   *   file name can have is an error.
    * @param default_path Initial directory or file path shown in the dialog.
    * @return Selected path on success, empty `Option` if the user cancelled, or an error (see NFD message in result).
    */
-  auto open_file_dialog(const Span<const char *const> &filters, const String &default_path = "")
+  auto open_file_dialog(Span<const StringView> filters, const String &default_path = "")
       -> Result<Option<String>>;
 
   /**
    * @brief Opens a native file picker allowing multiple files.
    *
-   * @param filters NFD filter pairs (description, extension pattern, …); may be empty.
+   * @param filters Groups of extensions, such as `"png,jpg"`; may be empty. An extension with a character that no
+   *   file name can have is an error.
    * @param default_path Initial directory shown in the dialog.
    * @return Selected paths on success, empty `Option` if cancelled, or an error.
    */
-  auto open_files_dialog(const Span<const char *const> &filters, const String &default_path = "")
+  auto open_files_dialog(Span<const StringView> filters, const String &default_path = "")
       -> Result<Option<Vec<String>>>;
 
   /**
@@ -69,11 +71,12 @@ export namespace LaVista
   /**
    * @brief Opens a native save-file dialog.
    *
-   * @param filters NFD filter pairs (description, extension pattern, …); may be empty.
+   * @param filters Groups of extensions, such as `"png,jpg"`; may be empty. An extension with a character that no
+   *   file name can have is an error.
    * @param default_path Initial directory or suggested file path.
    * @return Chosen save path on success, empty `Option` if cancelled, or an error.
    */
-  auto save_file_dialog(const Span<const char *const> &filters, const String &default_path = "")
+  auto save_file_dialog(Span<const StringView> filters, const String &default_path = "")
       -> Result<Option<String>>;
 
   /**

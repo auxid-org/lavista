@@ -35,6 +35,9 @@ export module lavista.internal;
 import auxid;
 import lavista.definitions;
 
+AU_PROFILE(trusted, "the state that the callbacks of an operating system share through raw handles, and the functions "
+                    "that each platform implements. All of it is for the main thread");
+
 /** @cond INTERNAL */
 export namespace LaVista
 {
@@ -322,6 +325,19 @@ export namespace LaVista
       }
       return fail("{} failed with webview error code {}", context, static_cast<int>(err));
     }
+
+    enum class DialogKind : u8
+    {
+      OpenFile,
+      OpenFolder,
+      SaveFile,
+    };
+
+    /// Shows a dialog for one path. Every group is a list such as "png,jpg". Empty if the user cancelled.
+    auto show_dialog(DialogKind kind, const Vec<String> &groups, const String &directory, const String &name)
+        -> Result<Option<String>>;
+
+    auto show_open_files_dialog(const Vec<String> &groups, const String &directory) -> Result<Option<Vec<String>>>;
 
     auto platform_get_displays() -> Result<Vec<DisplayInfo>>;
 

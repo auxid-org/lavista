@@ -17,10 +17,13 @@
 
 #pragma once
 
+#include <auxid/macros.hpp>
+
 #include <cstddef>
-#include <cstring>
 #include <string_view>
 #include <utility>
+
+AU_PROFILE(strict);
 
 namespace LaVista::_dialog_validation
 {
@@ -36,6 +39,14 @@ namespace LaVista::_dialog_validation
     GroupContainer groups;
     bool valid = true;
   };
+
+  // Auxid's StringView does not turn into the standard one by itself.
+  template <typename View>
+  AU_TRUSTED("the data of a view has as many characters as its size says")
+  [[nodiscard]] constexpr auto std_view_of(View AU_IN(a) text) -> std::string_view AU_IN(a)
+  {
+    return std::string_view(text.data(), text.size());
+  }
 
   // As std::isspace in the "C" locale, which is what every program starts with.
   [[nodiscard]] constexpr auto is_ascii_space(char c) -> bool
@@ -106,10 +117,7 @@ namespace LaVista::_dialog_validation
     result.groups.reserve(filters.size());
     for (std::size_t filter_index = 0; filter_index < filters.size(); ++filter_index)
     {
-      const char *const filter = filters[filter_index];
-      if (filter == nullptr)
-        continue;
-      const std::string_view view(filter, std::strlen(filter));
+      const std::string_view view = std_view_of(filters[filter_index]);
       if (view.size() > max_filter_bytes)
       {
         result.valid = false;

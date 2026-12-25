@@ -3,6 +3,7 @@ add_library(LaVista STATIC
     cpp/internal_internal.cpp
     cpp/window_management.cpp
     cpp/file_dialogs.cpp
+    cpp/native_file_dialogs.cpp
     cpp/bundle_pack.cpp
     # The single navigation-policy decision. Plain C++ (not a module
     # unit) so it links beside the module TUs and is includable from the module-free

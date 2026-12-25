@@ -19,7 +19,6 @@ module;
 
 #include <auxid/macros.hpp>
 
-#include <algorithm>
 #include <utility> // std::move
 
 module lavista.internal;
@@ -32,7 +31,7 @@ namespace LaVista::_internal
   {
     // .lvpack layout (see tools/lvpack.py). All integers little-endian, all
     // offsets absolute from the start of the image.
-    constexpr u8 LVPACK_MAGIC[4] = {'L', 'V', 'P', 'K'};
+    constexpr StringView LVPACK_MAGIC = "LVPK";
     constexpr u32 LVPACK_VERSION = 1;
     constexpr usize LVPACK_HEADER_SIZE = 12;  // magic(4) + version(4) + count(4)
     constexpr usize LVPACK_INDEX_ENTRY_SIZE = 24;  // 6 * u32
@@ -74,7 +73,7 @@ namespace LaVista::_internal
     {
       return fail("lvpack: image too small for header ({} bytes)", size);
     }
-    if (!std::ranges::equal(image.first(4), LVPACK_MAGIC))
+    if (text_of(image.first(LVPACK_MAGIC.size())) != LVPACK_MAGIC)
     {
       return fail("lvpack: bad magic");
     }
