@@ -234,7 +234,8 @@ The page is served from a fixed origin, so its storage survives a relaunch:
 * **Linux:** the secure, CORS-enabled custom scheme `lavista-app://bundle`.
 * **macOS:** `http://127.0.0.1:<port>` from a local server. The port is saved in
   `~/Library/Application Support/<program name>/lavista-spa-port` and reused on the next
-  launch, so the origin stays the same.
+  launch, so the origin stays the same. The server only answers requests with this host
+  name, so a website cannot read the page by pointing its own name at this computer.
 
 ### 3.2 Storage lasts
 

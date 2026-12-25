@@ -2,6 +2,7 @@ add_library(LaVista STATIC
     cpp/internal.cpp
     cpp/page_html.cpp
     cpp/page_scripts.cpp
+    cpp/page_server.cpp
     cpp/page_files.cpp
     cpp/window_management.cpp
     cpp/file_dialogs.cpp

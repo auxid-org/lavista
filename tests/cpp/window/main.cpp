@@ -211,6 +211,13 @@ namespace
     h.check(h.report_has("once", "\"reply\":\"a text that is too long to be stored inline\""),
             "a bound function can unbind itself while it runs", h.report("once"));
 
+    // A file that is not there. What the page gets differs, but the app has to live on.
+    AU_TRY_DISCARD(LaVista::eval_window_script(
+        window, "fetch('/no-such-file.js').then((r) => r.status, () => 404)"
+                ".then((s) => window.lv_test_report(JSON.stringify({stage:'missing',status:s})))"));
+    h.wait_for_stage("missing", 10.0);
+    h.check(h.report_has("missing", "\"status\":404"), "a missing file is not found", h.report("missing"));
+
     // 4. Title round trip.
     AU_TRY_DISCARD(LaVista::set_window_title(window, "Renamed by the test"));
     AU_TRY_VAR(title, LaVista::get_window_title(window));

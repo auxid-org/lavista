@@ -224,15 +224,11 @@ window.addEventListener("resize",lavistaSyncMaxIcon);
     return out;
   }
 
-  auto file_url_of(StringView absolute_path) -> String
+  auto percent_encode_path(StringView path) -> String
   {
     constexpr StringView KEPT = "/:-._~!$&'()*+,;=@";
-    String out = "file://";
-    if (!absolute_path.starts_with("/"))
-    {
-      out += "/"; // "C:/x" on Windows. Without this, C would be the host.
-    }
-    for (const char c : absolute_path)
+    String out;
+    for (const char c : path)
     {
       if (ascii::is_alnum(c) || KEPT.find(c) != StringView::npos)
       {
@@ -245,6 +241,12 @@ window.addEventListener("resize",lavistaSyncMaxIcon);
       out.push_back(HEX_DIGITS[byte & 15]);
     }
     return out;
+  }
+
+  auto file_url_of(StringView absolute_path) -> String
+  {
+    // "C:/x" on Windows needs one more slash, or C would be the host.
+    return String(absolute_path.starts_with("/") ? "file://" : "file:///") + percent_encode_path(absolute_path);
   }
 
   auto rewrite_spa_html(const String &html, StringView base_url) -> String

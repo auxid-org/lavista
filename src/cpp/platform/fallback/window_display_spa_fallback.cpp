@@ -17,6 +17,8 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <functional> // S5 window-event listener
 
 #include <chrono>
@@ -27,6 +29,8 @@ module;
 #undef WEBVIEW_HEADER
 
 module lavista.internal;
+
+AU_PROFILE(trusted, "has the same raw handles in its interface as the other platforms");
 
 namespace LaVista::_internal
 {

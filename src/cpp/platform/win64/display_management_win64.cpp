@@ -17,10 +17,14 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <algorithm>
 #include <windows.h>
 
 module lavista.internal;
+
+AU_PROFILE(trusted, "the Windows API has raw handles");
 
 namespace LaVista::_internal
 {

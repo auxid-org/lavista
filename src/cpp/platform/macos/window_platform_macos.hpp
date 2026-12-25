@@ -17,7 +17,11 @@
 
 #pragma once
 
+#include <auxid/macros.hpp>
+
 #include <cstddef>
+
+AU_PROFILE(trusted, "the C interface between the module and the Cocoa code, with raw handles");
 
 extern "C"
 {

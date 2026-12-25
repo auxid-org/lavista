@@ -17,11 +17,15 @@
 
 #pragma once
 
+#include <auxid/macros.hpp>
+
 struct _GtkWindow;
 typedef struct _GtkWindow GtkWindow;
 
 struct _GtkWidget;
 typedef struct _GtkWidget GtkWidget;
+
+AU_PROFILE(trusted, "the platform code owns what these handles name, and frees it");
 
 namespace LaVista
 {

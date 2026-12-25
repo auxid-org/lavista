@@ -17,6 +17,8 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #define WEBVIEW_HEADER
 #include <webview/webview.h>
 #undef WEBVIEW_HEADER
@@ -29,6 +31,8 @@ module;
 #include <utility>
 
 module lavista.internal;
+
+AU_PROFILE(trusted, "reads the bundle that is linked into the program through the Windows API");
 
 namespace LaVista::_internal
 {

@@ -17,6 +17,8 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <functional> // S5 window-event listener
 
 #include <gdk/gdk.h>
@@ -53,6 +55,9 @@ module;
 #include <navigation_policy.hpp> // the single navigation-policy decision
 
 module lavista.internal;
+
+AU_PROFILE(trusted, "GTK, GDK, WebKitGTK and X11 are C libraries with raw handles, which call back on the main "
+                    "thread");
 
 namespace LaVista::_internal
 {

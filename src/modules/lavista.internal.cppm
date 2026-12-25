@@ -580,6 +580,8 @@ export namespace LaVista
 
     [[nodiscard]] auto escape_html(StringView text) -> String;
 
+    [[nodiscard]] auto percent_encode_path(StringView path) -> String;
+
     /// The path is absolute, in UTF-8, and has forward slashes.
     [[nodiscard]] auto file_url_of(StringView absolute_path) -> String;
 
@@ -644,7 +646,24 @@ export namespace LaVista
 
     [[nodiscard]] auto parse_console_line(StringView request) -> ConsoleLine;
 
+    // ---- page_server.cpp --------------------------------------------------
+
+    struct PageRequest
+    {
+      u16 status = 400; // 200 if the path is worth looking for.
+      bool head_only = false;
+      String path; // Decoded, without the first slash. It can still have "..".
+    };
+
+    /// `head` is all until the empty line. `host` is the only name that this server answers to, with its port.
+    [[nodiscard]] auto parse_page_request(StringView head, StringView host) -> PageRequest;
+    [[nodiscard]] auto page_response_head(u16 status, StringView content_type, u64 content_length) -> String;
+    [[nodiscard]] auto content_type_of(StringView path) -> StringView AU_IN(static);
+
     // ---- page_files.cpp ---------------------------------------------------
+
+    /// With forward slashes.
+    [[nodiscard]] auto utf8_of(const filesystem::Path &path) -> String;
 
     // Writes html_document to a temp file and navigates `w` to it. When `window` is non-null the
     // temp path is tracked in Window_T::temp_files for cleanup on window destroy. Popups are not

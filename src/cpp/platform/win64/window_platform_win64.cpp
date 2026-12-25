@@ -17,6 +17,8 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <functional> // S5 window-event listener
 
 #include <map> // S5 fullscreen saved-state (TU-local, keyed by HWND)
@@ -51,6 +53,8 @@ module;
 #include <utility>
 
 module lavista.internal;
+
+AU_PROFILE(trusted, "the Windows API and COM have raw handles, and call back on the main thread");
 
 namespace LaVista::_internal
 {

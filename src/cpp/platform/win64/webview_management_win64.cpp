@@ -17,6 +17,8 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -53,6 +55,8 @@ module;
 #include <navigation_policy.hpp> // the single navigation-policy decision
 
 module lavista.internal;
+
+AU_PROFILE(trusted, "WebView2 is a COM library with raw handles, which calls back on the main thread");
 
 namespace LaVista::_internal
 {

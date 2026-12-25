@@ -54,12 +54,7 @@ namespace LaVista::_internal
     {
       std::error_code ec;
       const filesystem::Path absolute = filesystem::fs::absolute(path, ec);
-      String text;
-      for (const auto c : (ec ? path : absolute).generic_u8string())
-      {
-        text.push_back(static_cast<char>(c));
-      }
-      return file_url_of(text);
+      return file_url_of(utf8_of(ec ? path : absolute));
     }
 
     // The window deletes the file when it is destroyed. A caller without a window gets the path, to do the same.
@@ -95,6 +90,16 @@ namespace LaVista::_internal
       return {};
     }
   } // namespace
+
+  auto utf8_of(const filesystem::Path &path) -> String
+  {
+    String out;
+    for (const auto c : path.generic_u8string())
+    {
+      out.push_back(static_cast<char>(c));
+    }
+    return out;
+  }
 
   auto build_default_titlebar_html(const TitlebarLook &look, const String &icon_path) -> Result<String>
   {

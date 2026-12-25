@@ -17,6 +17,10 @@
 
 #pragma once
 
+#include <auxid/macros.hpp>
+
+AU_PROFILE(trusted, "the platform code owns what these handles name, and frees it");
+
 namespace LaVista
 {
   struct PlatformWindowContext

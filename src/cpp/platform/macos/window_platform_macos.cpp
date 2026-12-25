@@ -17,6 +17,8 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <functional> // S5 window-event listener
 
 #include <algorithm> // popup registry erase
@@ -41,6 +43,9 @@ module;
 #include "window_platform_macos.hpp"
 
 module lavista.internal;
+
+AU_PROFILE(trusted, "joins the module to the Cocoa code in window_platform_macos.mm, which has a C interface and "
+                    "calls back with raw handles, on the main thread");
 
 namespace LaVista::_internal
 {

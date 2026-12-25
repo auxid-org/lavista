@@ -17,11 +17,15 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #define WEBVIEW_HEADER
 #include <webview/webview.h>
 #undef WEBVIEW_HEADER
 
 module lavista.internal;
+
+AU_PROFILE(trusted, "WebKitGTK is a C library with raw handles");
 
 extern "C"
 {

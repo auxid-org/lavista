@@ -17,6 +17,8 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <algorithm>
 
 #include <gtk/gtk.h>
@@ -25,6 +27,8 @@ module;
 #endif
 
 module lavista.internal;
+
+AU_PROFILE(trusted, "GDK is a C library with raw handles");
 
 namespace LaVista::_internal
 {
