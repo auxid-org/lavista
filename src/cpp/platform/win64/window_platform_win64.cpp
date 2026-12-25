@@ -848,22 +848,17 @@ namespace LaVista::_internal
                  SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 
     {
-      Vec<u8> rgba_full;
-      i32 iw = 0;
-      i32 ih = 0;
-      auto decode = utils::load_image_rgba_from_file(icon_path, rgba_full, iw, ih);
+      auto decode = load_image_rgba_from_file(icon_path);
       if (decode.is_err())
       {
         DestroyWindow(hwnd);
         return fail(std::move(decode.unwrap_err()));
       }
-      Vec<u8> rgba32;
-      Vec<u8> rgba16;
-      utils::resize_rgba_nearest(rgba_full.data(), iw, ih, 32, 32, rgba32);
-      utils::resize_rgba_nearest(rgba_full.data(), iw, ih, 16, 16, rgba16);
-
-      HICON const sm = win64_create_hicon_from_rgba(rgba16.data(), 16, 16);
-      HICON const bg = win64_create_hicon_from_rgba(rgba32.data(), 32, 32);
+      const RgbaImage icon = std::move(decode).unwrap();
+      const RgbaImage icon32 = resize_nearest(icon, 32, 32);
+      const RgbaImage icon16 = resize_nearest(icon, 16, 16);
+      HICON const sm = win64_create_hicon_from_rgba(icon16.pixels.data(), 16, 16);
+      HICON const bg = win64_create_hicon_from_rgba(icon32.pixels.data(), 32, 32);
       if (sm == nullptr || bg == nullptr)
       {
         if (sm != nullptr)

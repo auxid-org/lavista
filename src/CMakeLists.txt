@@ -1,6 +1,7 @@
 add_library(LaVista STATIC
     cpp/internal.cpp
-    cpp/internal_internal.cpp
+    cpp/page_html.cpp
+    cpp/page_files.cpp
     cpp/window_management.cpp
     cpp/file_dialogs.cpp
     cpp/native_file_dialogs.cpp
@@ -74,7 +75,7 @@ target_link_libraries(LaVista PUBLIC
     libauxid
 )
 
-# stb_image is vendored (see third_party/stb/README.md); only internal_internal.cpp includes it.
+# stb_image is vendored (see third_party/stb/README.md); only page_files.cpp includes it.
 target_include_directories(LaVista SYSTEM PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../third_party/stb")
 
 target_link_libraries(LaVista PRIVATE

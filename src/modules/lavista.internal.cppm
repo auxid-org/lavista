@@ -559,30 +559,60 @@ export namespace LaVista
     auto load_spa_bundle_into_webview(Window window, webview_t w, const filesystem::Path &index_html,
                                       const filesystem::Path &bundle_dir_abs, const String &spa_query) -> Result<void>;
 
+    // ---- page_html.cpp ----------------------------------------------------
+
+    struct TitlebarLook
+    {
+      String title;
+      String theme;            // "glass" (also for an empty or unknown name), "neon", "minimal" or "flat".
+      bool menu_button = true; // Popups have no application menu.
+      String background;       // CSS colors. Empty keeps the color of the theme.
+      String text;
+      String border;
+    };
+
+    struct RgbaImage
+    {
+      Vec<u8> pixels; // width * height * 4 bytes.
+      i32 width = 0;
+      i32 height = 0;
+    };
+
+    [[nodiscard]] auto escape_html(StringView text) -> String;
+
+    /// The path is absolute, in UTF-8, and has forward slashes.
+    [[nodiscard]] auto file_url_of(StringView absolute_path) -> String;
+
+    /// Makes a page that expects to be at the root of a server work below `base_url`.
+    [[nodiscard]] auto rewrite_spa_html(const String &html, StringView base_url) -> String;
+
+    [[nodiscard]] auto image_mime_of(StringView path) -> StringView AU_IN(static);
+
+    [[nodiscard]] auto base64_encode(StringView data) -> String;
+
+    [[nodiscard]] auto titlebar_html(const TitlebarLook &look, StringView icon, StringView icon_mime) -> String;
+
+    /// Empty if either size is.
+    [[nodiscard]] auto resize_nearest(const RgbaImage &image, i32 width, i32 height) -> RgbaImage;
+
+    // ---- page_files.cpp ---------------------------------------------------
+
     // Writes html_document to a temp file and navigates `w` to it. When `window` is non-null the
     // temp path is tracked in Window_T::temp_files for cleanup on window destroy. Popups are not
     // Window_T, so they pass `window == nullptr` and receive the temp path via `out_temp_path`
     // (when non-null) to delete it themselves on WM_DESTROY.
-    auto load_inline_html_into_webview(Window window, webview_t w, String html_document,
+    auto load_inline_html_into_webview(Window window, webview_t w, const String &html_document,
                                        filesystem::Path *out_temp_path = nullptr) -> Result<void>;
 
-    // Builds the host title-bar HTML. `show_menu_button` draws the hamburger (application
-    // menu) button — true for the main window, false for popup title bars.
-    // `tb_bg`/`tb_fg`/`tb_border`, when non-empty, are baked into the root element's inline
-    // style so a popup paints the correct theme colours on first frame.
-    auto build_default_titlebar_html(const String &window_title, const String &icon_path, const String &theme = "",
-                                     bool show_menu_button = true, const String &tb_bg = "",
-                                     const String &tb_fg = "", const String &tb_border = "") -> Result<String>;
+    auto build_default_titlebar_html(const TitlebarLook &look, const String &icon_path) -> Result<String>;
+
+    auto load_image_rgba_from_file(const String &path) -> Result<RgbaImage>;
 
     auto platform_post_binary_data(Window window, const Span<const u8> &buffer) -> Result<String>;
   } // namespace _internal
 
   namespace utils
   {
-    auto load_image_rgba_from_file(const String &path, Vec<u8> &out_rgba, i32 &out_w, i32 &out_h) -> Result<void>;
-
-    auto resize_rgba_nearest(const u8 *src, i32 sw, i32 sh, i32 dw, i32 dh, Vec<u8> &out) -> void;
-
     auto load_spa_bundle_file_scheme(Window window, webview_t w, const filesystem::Path &index_html,
                                      const filesystem::Path &bundle_dir_abs, const String &spa_query) -> Result<void>;
   } // namespace utils

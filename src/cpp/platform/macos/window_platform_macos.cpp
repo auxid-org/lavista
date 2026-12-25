@@ -840,9 +840,12 @@ namespace LaVista::_internal
       // so the bar paints correctly on first frame; empty title — it arrives via the
       // content webview's title KVO (the darwin peer of win64's DocumentTitleChanged).
       auto html_res =
-          build_default_titlebar_html(String(""), g_popup_titlebar_icon_path, g_popup_titlebar_theme,
-                                      /*show_menu_button=*/false, g_popup_titlebar_bg, g_popup_titlebar_fg,
-                                      g_popup_titlebar_border);
+          build_default_titlebar_html(TitlebarLook{.theme = g_popup_titlebar_theme,
+                                                   .menu_button = false,
+                                                   .background = g_popup_titlebar_bg,
+                                                   .text = g_popup_titlebar_fg,
+                                                   .border = g_popup_titlebar_border},
+                                      g_popup_titlebar_icon_path);
       if (html_res.is_ok())
       {
         // Wrap the fragment in a minimal full document (margin:0 so the bar fills the
@@ -853,7 +856,7 @@ namespace LaVista::_internal
                      std::move(html_res).unwrap() + "</body></html>";
         // window==nullptr: popups aren't Window_T, so capture the temp path here and
         // delete it in lavista_macos_popup_will_close.
-        (void) load_inline_html_into_webview(nullptr, tb, std::move(doc), &state->titlebar_temp_html);
+        (void) load_inline_html_into_webview(nullptr, tb, doc, &state->titlebar_temp_html);
       }
       (void) webview_init(tb, MAC_POPUP_DRAG_JS);
       (void) webview_eval(tb, MAC_POPUP_DRAG_JS);

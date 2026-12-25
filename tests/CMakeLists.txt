@@ -4,6 +4,7 @@ set(SRC_FILES
     "cpp/file_dialog_filters.cpp"
     "cpp/json_helpers.cpp"
     "cpp/bundle_pack.cpp"
+    "cpp/page_html.cpp"
 )
 
 add_executable(TestSuite ${SRC_FILES})

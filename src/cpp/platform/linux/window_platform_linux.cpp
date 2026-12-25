@@ -466,22 +466,9 @@ namespace LaVista::_internal
 
     static auto linux_apply_window_icon(GtkWindow *gtk_win, const String &icon_path) -> Result<void>
     {
-      Vec<u8> rgba_full;
-      i32 iw = 0;
-      i32 ih = 0;
-      auto load = utils::load_image_rgba_from_file(icon_path, rgba_full, iw, ih);
-      if (load.is_err())
-      {
-        return fail(std::move(load.unwrap_err()));
-      }
-
-      Vec<u8> rgba32;
-      Vec<u8> rgba16;
-      utils::resize_rgba_nearest(rgba_full.data(), iw, ih, 32, 32, rgba32);
-      utils::resize_rgba_nearest(rgba_full.data(), iw, ih, 16, 16, rgba16);
-
-      GdkTexture *const t32 = linux_memory_texture_from_rgba(rgba32, 32, 32);
-      GdkTexture *const t16 = linux_memory_texture_from_rgba(rgba16, 16, 16);
+      const RgbaImage icon = AU_TRY(load_image_rgba_from_file(icon_path));
+      GdkTexture *const t32 = linux_memory_texture_from_rgba(resize_nearest(icon, 32, 32).pixels, 32, 32);
+      GdkTexture *const t16 = linux_memory_texture_from_rgba(resize_nearest(icon, 16, 16).pixels, 16, 16);
       if (t32 == nullptr || t16 == nullptr)
       {
         if (t32 != nullptr)
@@ -3235,9 +3222,12 @@ namespace LaVista::_internal
     // so the bar paints correctly on first frame; empty title -- it arrives via the
     // content view's notify::title.
     auto html_res =
-        build_default_titlebar_html(String(""), g_popup_titlebar_icon_path, g_popup_titlebar_theme,
-                                    /*show_menu_button=*/false, g_popup_titlebar_bg, g_popup_titlebar_fg,
-                                    g_popup_titlebar_border);
+        build_default_titlebar_html(TitlebarLook{.theme = g_popup_titlebar_theme,
+                                                   .menu_button = false,
+                                                   .background = g_popup_titlebar_bg,
+                                                   .text = g_popup_titlebar_fg,
+                                                   .border = g_popup_titlebar_border},
+                                      g_popup_titlebar_icon_path);
     if (html_res.is_ok())
     {
       // Wrap the fragment in a minimal full document (margin:0 so the bar fills the
@@ -3248,7 +3238,7 @@ namespace LaVista::_internal
                    std::move(html_res).unwrap() + "</body></html>";
       // window==nullptr: popups aren't Window_T, so the temp path is captured in the
       // popup state and deleted at teardown (Window_T::temp_files can't track it).
-      (void) load_inline_html_into_webview(nullptr, tb, std::move(doc), &state->titlebar_temp_html);
+      (void) load_inline_html_into_webview(nullptr, tb, doc, &state->titlebar_temp_html);
     }
 
     // Whole-bar drag region: same mousedown-installer shape the main window builds in

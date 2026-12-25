@@ -2031,7 +2031,8 @@ namespace LaVista
     }
 
     {
-      auto html_res = _internal::build_default_titlebar_html(title, options.icon_path, options.titlebar_theme);
+      auto html_res = _internal::build_default_titlebar_html(
+          _internal::TitlebarLook{.title = title, .theme = options.titlebar_theme}, options.icon_path);
       if (html_res.is_err())
       {
         return fail(std::move(html_res.unwrap_err()));
