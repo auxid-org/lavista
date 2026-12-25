@@ -1600,10 +1600,10 @@ namespace LaVista::_internal
   // ---- S5 3C native window/OS event notification -----------------------------------------
   namespace
   {
-    std::function<void(Window, u8)> g_window_event_listener; // UI-thread only
+    Option<Function<auto(Window, u8)->void>> g_window_event_listener; // UI-thread only
   }
 
-  auto set_window_event_listener_internal(std::function<void(Window, u8)> listener) -> void
+  auto set_window_event_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void
   {
     g_window_event_listener = std::move(listener);
   }
@@ -1612,17 +1612,17 @@ namespace LaVista::_internal
   {
     if (g_window_event_listener && window != nullptr)
     {
-      g_window_event_listener(window, kind);
+      (*g_window_event_listener)(window, kind);
     }
   }
 
   // ---- D2 renderer/webview death notification --------------------------------------------
   namespace
   {
-    std::function<void(Window, u8)> g_renderer_death_listener; // UI-thread only
+    Option<Function<auto(Window, u8)->void>> g_renderer_death_listener; // UI-thread only
   }
 
-  auto set_renderer_death_listener_internal(std::function<void(Window, u8)> listener) -> void
+  auto set_renderer_death_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void
   {
     g_renderer_death_listener = std::move(listener);
   }
@@ -1631,7 +1631,7 @@ namespace LaVista::_internal
   {
     if (g_renderer_death_listener && window != nullptr)
     {
-      g_renderer_death_listener(window, reason);
+      (*g_renderer_death_listener)(window, reason);
     }
   }
 

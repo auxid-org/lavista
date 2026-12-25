@@ -429,8 +429,8 @@ namespace LaVista
     if (stored_callback)
     {
       // unbind_window_event is valid inside the callback. Invoke a copy so
-      // erasing the map entry cannot destroy the active std::function.
-      const std::function<void(const String &)> callback = *stored_callback;
+      // erasing the map entry cannot destroy the active function.
+      const SharedCallback<auto(const String &)->void> callback = *stored_callback;
       const BindingCallbackScope callback_scope(*state);
       callback(String(req == nullptr ? "" : req));
     }
@@ -458,7 +458,7 @@ namespace LaVista
     {
       // The handler can unbind or replace itself. Keep the active callable
       // independent of its map entry until its invocation returns.
-      const std::function<String(const String &)> handler = *stored_handler;
+      const SharedCallback<auto(const String &)->String> handler = *stored_handler;
       const BindingCallbackScope callback_scope(*state);
       out = handler(String(req == nullptr ? "" : req));
     }
@@ -754,7 +754,7 @@ namespace LaVista
                                                                     *window_ptr(c->window));
                                                                 if (window_ptr(c->window)->menu_button_callback_bound)
                                                                 {
-                                                                  const std::function<void()> callback =
+                                                                  const SharedCallback<auto()->void> callback =
                                                                       window_ptr(c->window)->menu_button_callback;
                                                                   if (callback)
                                                                   {
@@ -2544,29 +2544,25 @@ namespace LaVista
     return _internal::platform_focus_window_content(window);
   }
 
-  auto set_window_event_listener(std::function<void(Window, WindowStateEventKind)> listener) -> void
+  auto clear_window_event_listener() -> void { _internal::set_window_event_listener_internal({}); }
+
+  auto set_window_event_listener(Function<auto(Window, WindowStateEventKind)->void> listener) -> void
   {
-    if (!listener)
-    {
-      _internal::set_window_event_listener_internal({});
-      return;
-    }
     _internal::set_window_event_listener_internal(
-        [cb = std::move(listener)](Window window, u8 kind) { cb(window, static_cast<WindowStateEventKind>(kind)); });
+        Function<auto(Window, u8)->void>([cb = std::move(listener)](Window window, u8 kind) mutable -> void
+                                         { cb(window, static_cast<WindowStateEventKind>(kind)); }));
   }
 
-  auto set_renderer_death_listener(std::function<void(Window, RendererDeathReason)> listener) -> void
+  auto clear_renderer_death_listener() -> void { _internal::set_renderer_death_listener_internal({}); }
+
+  auto set_renderer_death_listener(Function<auto(Window, RendererDeathReason)->void> listener) -> void
   {
-    if (!listener)
-    {
-      _internal::set_renderer_death_listener_internal({});
-      return;
-    }
     _internal::set_renderer_death_listener_internal(
-        [cb = std::move(listener)](Window window, u8 reason) { cb(window, static_cast<RendererDeathReason>(reason)); });
+        Function<auto(Window, u8)->void>([cb = std::move(listener)](Window window, u8 reason) mutable -> void
+                                         { cb(window, static_cast<RendererDeathReason>(reason)); }));
   }
 
-  auto bind_window_event(Window window, const String &event, const std::function<void(const String &)> &callback)
+  auto bind_window_event(Window window, const String &event, Function<auto(const String &)->void> callback)
       -> Result<void>
   {
     if (window == nullptr)
@@ -2588,7 +2584,7 @@ namespace LaVista
       return fail("Name is already bound as a window function; unbind it first");
     }
 
-    window_ptr(window)->callbacks[event_key] = callback;
+    window_ptr(window)->callbacks.insert_or_assign(event_key, SharedCallback<auto(const String &)->void>::of(std::move(callback)));
 
     auto binding_ctx = make_box<BindingContext_T>();
     binding_ctx->window = window;
@@ -2631,7 +2627,7 @@ namespace LaVista
     return {};
   }
 
-  auto bind_window_function(Window window, const String &name, const std::function<String(const String &)> &handler)
+  auto bind_window_function(Window window, const String &name, Function<auto(const String &)->String> handler)
       -> Result<void>
   {
     if (window == nullptr)
@@ -2653,7 +2649,7 @@ namespace LaVista
       return fail("Name is already bound as a window event; unbind it first");
     }
 
-    window_ptr(window)->json_binding_handlers[name_key] = handler;
+    window_ptr(window)->json_binding_handlers.insert_or_assign(name_key, SharedCallback<auto(const String &)->String>::of(std::move(handler)));
 
     if (window_ptr(window)->json_binding_contexts.find(name_key) != nullptr)
     {
@@ -2709,14 +2705,14 @@ namespace LaVista
     return {};
   }
 
-  auto bind_window_menu_button(Window window, const std::function<void()> &callback) -> Result<void>
+  auto bind_window_menu_button(Window window, Function<auto()->void> callback) -> Result<void>
   {
     if (window == nullptr)
     {
       return fail("Window is null");
     }
 
-    window_ptr(window)->menu_button_callback = callback;
+    window_ptr(window)->menu_button_callback = SharedCallback<auto()->void>::of(std::move(callback));
     window_ptr(window)->menu_button_callback_bound = true;
     return {};
   }
@@ -2732,14 +2728,14 @@ namespace LaVista
     return {};
   }
 
-  auto bind_window_before_close(Window window, const std::function<void()> &callback) -> Result<void>
+  auto bind_window_before_close(Window window, Function<auto()->void> callback) -> Result<void>
   {
     if (window == nullptr)
     {
       return fail("Window is null");
     }
 
-    window_ptr(window)->before_close_callback = callback;
+    window_ptr(window)->before_close_callback = SharedCallback<auto()->void>::of(std::move(callback));
     window_ptr(window)->before_close_callback_bound = true;
     return {};
   }
@@ -2849,8 +2845,8 @@ namespace LaVista
   }
 
   auto set_external_file_drop_resolver(
-      std::function<std::string(const std::string &window_id, unsigned x, unsigned y,
-                                const std::vector<std::wstring> &paths)>
+      Function<auto(const std::string &window_id, unsigned x, unsigned y, const std::vector<std::wstring> &paths)
+                   ->std::string>
           resolver) -> void
   {
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))

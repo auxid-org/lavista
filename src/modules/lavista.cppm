@@ -382,10 +382,12 @@ export namespace LaVista
    *
    * Called on the UI thread with the affected window. The listener queries whatever detail it
    * needs (`is_window_maximized`, `is_window_fullscreen`, ...) and forwards to its renderer;
-   * LaVista itself attaches no payload. Replaces any previous listener; pass a
-   * default-constructed function to clear.
+   * LaVista itself attaches no payload. Replaces any previous listener.
    */
-  auto set_window_event_listener(std::function<void(Window, WindowStateEventKind)> listener) -> void;
+  auto set_window_event_listener(Function<auto(Window, WindowStateEventKind)->void> listener) -> void;
+
+  /** @brief Stops calling the listener of `set_window_event_listener`. */
+  auto clear_window_event_listener() -> void;
 
   /** Why a renderer/webview content process died, as observed by the surviving host (D2). */
   enum class RendererDeathReason : u8
@@ -403,10 +405,12 @@ export namespace LaVista
    * Called on the UI thread with the affected window and a mapped `RendererDeathReason`; LaVista
    * attaches no payload beyond the reason. This is the opposite direction of the host->renderer event
    * flow: the embedder registers a listener here and LaVista calls it; LaVista never calls back into
-   * the embedder's own modules. Replaces any previous listener; pass a default-constructed function to
-   * clear.
+   * the embedder's own modules. Replaces any previous listener.
    */
-  auto set_renderer_death_listener(std::function<void(Window, RendererDeathReason)> listener) -> void;
+  auto set_renderer_death_listener(Function<auto(Window, RendererDeathReason)->void> listener) -> void;
+
+  /** @brief Stops calling the listener of `set_renderer_death_listener`. */
+  auto clear_renderer_death_listener() -> void;
 
   /**
    * @brief Configures a drag-to-move strip over the SPA content webview.
@@ -458,7 +462,7 @@ export namespace LaVista
    * @param callback Handler receiving the event payload string.
    * @return Success or an error.
    */
-  auto bind_window_event(Window window, const String &event, const std::function<void(const String &)> &callback)
+  auto bind_window_event(Window window, const String &event, Function<auto(const String &)->void> callback)
       -> Result<void>;
 
   /**
@@ -481,7 +485,7 @@ export namespace LaVista
    * @param handler Callable returning a JSON value string.
    * @return Success or an error.
    */
-  auto bind_window_function(Window window, const String &name, const std::function<String(const String &)> &handler)
+  auto bind_window_function(Window window, const String &name, Function<auto(const String &)->String> handler)
       -> Result<void>;
 
   /**
@@ -500,7 +504,7 @@ export namespace LaVista
    * @param callback Invoked when the built-in title bar menu button is clicked.
    * @return Success or an error.
    */
-  auto bind_window_menu_button(Window window, const std::function<void()> &callback) -> Result<void>;
+  auto bind_window_menu_button(Window window, Function<auto()->void> callback) -> Result<void>;
 
   /**
    * @brief Removes the default title bar menu button callback.
@@ -524,7 +528,7 @@ export namespace LaVista
    * @param callback Invoked once per close request, on the UI thread.
    * @return Success or an error.
    */
-  auto bind_window_before_close(Window window, const std::function<void()> &callback) -> Result<void>;
+  auto bind_window_before_close(Window window, Function<auto()->void> callback) -> Result<void>;
 
   /**
    * @brief Removes the before-close callback; close requests proceed immediately again.
@@ -609,8 +613,8 @@ export namespace LaVista
    * @param resolver `(window_id, x, y, paths) -> detail_json`. Called on the UI thread.
    */
   auto set_external_file_drop_resolver(
-      std::function<std::string(const std::string &window_id, unsigned x, unsigned y,
-                                const std::vector<std::wstring> &paths)>
+      Function<auto(const std::string &window_id, unsigned x, unsigned y, const std::vector<std::wstring> &paths)
+                   ->std::string>
           resolver) -> void;
 
   /**

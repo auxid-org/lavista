@@ -188,9 +188,9 @@ namespace LaVista::_internal
   // platform that raises events calls notify, but the setter must link everywhere).
   namespace
   {
-    std::function<void(Window, u8)> g_window_event_listener;
+    Option<Function<auto(Window, u8)->void>> g_window_event_listener;
   }
-  auto set_window_event_listener_internal(std::function<void(Window, u8)> listener) -> void
+  auto set_window_event_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void
   {
     g_window_event_listener = std::move(listener);
   }
@@ -198,7 +198,7 @@ namespace LaVista::_internal
   {
     if (g_window_event_listener && window != nullptr)
     {
-      g_window_event_listener(window, kind);
+      (*g_window_event_listener)(window, kind);
     }
   }
 
@@ -206,9 +206,9 @@ namespace LaVista::_internal
   // the storage + setter exist only so LaVista::set_renderer_death_listener links everywhere.
   namespace
   {
-    std::function<void(Window, u8)> g_renderer_death_listener;
+    Option<Function<auto(Window, u8)->void>> g_renderer_death_listener;
   }
-  auto set_renderer_death_listener_internal(std::function<void(Window, u8)> listener) -> void
+  auto set_renderer_death_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void
   {
     g_renderer_death_listener = std::move(listener);
   }
@@ -216,7 +216,7 @@ namespace LaVista::_internal
   {
     if (g_renderer_death_listener && window != nullptr)
     {
-      g_renderer_death_listener(window, reason);
+      (*g_renderer_death_listener)(window, reason);
     }
   }
 

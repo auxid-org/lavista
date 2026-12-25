@@ -199,6 +199,18 @@ namespace
     h.check(h.report_has("eval", "\"title\":\"LaVista window test\""), "eval_window_script runs in the page",
             h.report("eval"));
 
+    // A function may unbind itself while it runs. What it captured has to live until it returns.
+    AU_TRY_DISCARD(LaVista::bind_window_function(
+        window, "lv_test_once", [window, text = String("\"a text that is too long to be stored inline\"")](const String &) -> String {
+          auto unbound = LaVista::unbind_window_function(window, "lv_test_once");
+          return unbound.is_ok() ? String(text) : String("null");
+        }));
+    AU_TRY_DISCARD(LaVista::eval_window_script(
+        window, "window.lv_test_once().then((r) => window.lv_test_report(JSON.stringify({stage:'once',reply:r})))"));
+    h.wait_for_stage("once", 10.0);
+    h.check(h.report_has("once", "\"reply\":\"a text that is too long to be stored inline\""),
+            "a bound function can unbind itself while it runs", h.report("once"));
+
     // 4. Title round trip.
     AU_TRY_DISCARD(LaVista::set_window_title(window, "Renamed by the test"));
     AU_TRY_VAR(title, LaVista::get_window_title(window));

@@ -55,6 +55,40 @@ export namespace LaVista
     };
   } // namespace _internal
 
+  template <typename Signature> class SharedCallback;
+
+  /**
+   * @brief What the app gave to be called, kept by the window and by every call that is running.
+   *
+   * A callback may unbind or replace itself, or run an event loop in which the page calls it again. So each call
+   * holds a copy of this, and the function lives until the last of them returns. For the main thread only.
+   */
+  template <typename R, typename... Args>
+  class AU_TRUSTED("a call can start while another one of the same function runs, as with any C++ lambda, and all of "
+                   "them are on the main thread") SharedCallback<auto(Args...)->R>
+  {
+  public:
+    SharedCallback() = default;
+
+    // Not a constructor, because this class can be called too, so a Function could be made from it.
+    [[nodiscard]] static auto of(Function<auto(Args...)->R> function) -> SharedCallback
+    {
+      SharedCallback out;
+      out.m_function = make_arc<Function<auto(Args...)->R>>(std::move(function));
+      return out;
+    }
+
+    explicit operator bool() const { return m_function.has_value(); }
+
+    auto operator()(Args... args) const -> R
+    {
+      return const_cast<Function<auto(Args...)->R> &>(**m_function)(static_cast<Args &&>(args)...);
+    }
+
+  private:
+    Option<Arc<Function<auto(Args...)->R>>> m_function;
+  };
+
   struct BindingContext_T
   {
     Window window = nullptr;
@@ -95,14 +129,14 @@ export namespace LaVista
     i32 present_restore_y = 0;
     i32 present_restore_width = 0;
     i32 present_restore_height = 0;
-    HashMap<String, std::function<void(const String &)>> callbacks;
-    std::function<void()> menu_button_callback;
+    HashMap<String, SharedCallback<auto(const String &)->void>> callbacks;
+    SharedCallback<auto()->void> menu_button_callback;
     bool menu_button_callback_bound = false;
     // Vetoable-close handshake. When a before-close callback is bound, a native close
     // request (title-bar close / Alt+F4 / OS close) does not destroy the window: the
     // callback runs (the host starts an async SPA shutdown) and the window stays alive
     // until `confirm_window_close` is called or the watchdog in `update_window` fires.
-    std::function<void()> before_close_callback;
+    SharedCallback<auto()->void> before_close_callback;
     bool before_close_callback_bound = false;
     bool close_requested = false;
     bool close_confirmed = false;
@@ -127,7 +161,7 @@ export namespace LaVista
     u32 binding_reply_dispatches_pending = 0;
     HashMap<String, Box<BindingContext_T>> binding_contexts;
     Vec<Box<BindingContext_T>> retired_binding_contexts;
-    HashMap<String, std::function<String(const String &)>> json_binding_handlers;
+    HashMap<String, SharedCallback<auto(const String &)->String>> json_binding_handlers;
     HashMap<String, Box<JsonBindingContext_T>> json_binding_contexts;
     Vec<Box<JsonBindingContext_T>> retired_json_binding_contexts;
     HashMap<String, Vec<u8>> pending_binary_buffers;
@@ -181,7 +215,7 @@ export namespace LaVista
       // The callback may rebind itself or request synchronous teardown. Keep
       // its callable alive across rebinding and make destroy_window fail closed
       // until the native-close stack has unwound.
-      const std::function<void()> callback = state.before_close_callback;
+      const SharedCallback<auto()->void> callback = state.before_close_callback;
       if (callback)
       {
         const BindingCallbackScope callback_scope(state);
@@ -217,8 +251,8 @@ export namespace LaVista
     // format); the WebView2 WebMessage handler dispatches that payload to the page. Uses std types so the boundary needs no au<->std conversion in
     // the embedder's resolution TU. Empty return = rejected/host-bug (nothing dispatched).
     using ExternalFileDropResolver =
-        std::function<std::string(const std::string &window_id, unsigned x, unsigned y,
-                                  const std::vector<std::wstring> &paths)>;
+        Function<auto(const std::string &window_id, unsigned x, unsigned y, const std::vector<std::wstring> &paths)
+                     ->std::string>;
     auto set_external_drop_resolver(ExternalFileDropResolver resolver) -> void;
 
     // Shared tail of the external-drop path: run the registered resolver over the raw paths and
@@ -382,7 +416,7 @@ export namespace LaVista
     // `kind` uses the public enum's underlying value to keep the partition decoupled from the
     // primary interface (0=StateChanged 1=DisplayChanged 2=Resumed 3=ColorSchemeChanged).
     auto notify_window_state_event(Window window, u8 kind) -> void;
-    auto set_window_event_listener_internal(std::function<void(Window, u8)> listener) -> void;
+    auto set_window_event_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void;
 
     // D2: platform layers call this when they OBSERVE the renderer/webview content process die
     // (WebView2 ProcessFailed / WebKitGTK web-process-terminated); forwards to the embedder listener
@@ -391,7 +425,7 @@ export namespace LaVista
     // window-state event plumbing above: stored per platform TU, only the platform that raises the
     // signal calls notify, but the setter must link everywhere.
     auto notify_renderer_death(Window window, u8 reason) -> void;
-    auto set_renderer_death_listener_internal(std::function<void(Window, u8)> listener) -> void;
+    auto set_renderer_death_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void;
 
     auto platform_close_window(Window window) -> void;
 

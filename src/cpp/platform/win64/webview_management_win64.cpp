@@ -1443,7 +1443,7 @@ namespace LaVista::_internal
     // app's resolver (its own checks and payload format), and dispatches the resulting payload
     // to the renderer as a lavista-external-drop CustomEvent. Internal
     // DND and text drags stay on the native DOM path (this only fires for external file drags).
-    ExternalFileDropResolver g_external_file_drop_resolver;
+    Option<ExternalFileDropResolver> g_external_file_drop_resolver;
 
     auto parse_uint_field(const wchar_t *json, const wchar_t *key) -> unsigned
     {
@@ -1565,7 +1565,7 @@ namespace LaVista::_internal
     char win_id[40];
     std::snprintf(win_id, sizeof(win_id), "win-%llx",
                   static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(w)));
-    const std::string payload = g_external_file_drop_resolver(win_id, x, y, paths);
+    const std::string payload = (*g_external_file_drop_resolver)(win_id, x, y, paths);
     if (payload.empty()) { return {}; } // resolver rejected / host-bug guard (already logged there)
 
     const String pct = win64_percent_encode(String(payload.c_str()));
@@ -2250,7 +2250,7 @@ namespace LaVista::_internal
             const String key = win64_utf16_to_utf8(rel.c_str());
             if (const BundlePackEntry *e = pack->lookup(StringView(key.c_str(), key.size())); e != nullptr)
             {
-              served_bytes = static_cast<long long>(e->len);
+              served_bytes = static_cast<long long>(e->data.size());
               auto *stream = new ResidentByteStream(e->data.data(), e->data.size());
               std::wstring mime(e->mime.begin(), e->mime.end()); // MIME is ASCII
               served = attach_response(sender, args, stream, mime);

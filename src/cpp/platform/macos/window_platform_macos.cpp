@@ -367,9 +367,9 @@ namespace LaVista::_internal
   // platform that raises events calls notify, but the setter must link everywhere).
   namespace
   {
-    std::function<void(Window, u8)> g_window_event_listener;
+    Option<Function<auto(Window, u8)->void>> g_window_event_listener;
   }
-  auto set_window_event_listener_internal(std::function<void(Window, u8)> listener) -> void
+  auto set_window_event_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void
   {
     g_window_event_listener = std::move(listener);
   }
@@ -377,7 +377,7 @@ namespace LaVista::_internal
   {
     if (g_window_event_listener && window != nullptr)
     {
-      g_window_event_listener(window, kind);
+      (*g_window_event_listener)(window, kind);
     }
   }
 
@@ -386,9 +386,9 @@ namespace LaVista::_internal
   // plumbing above.
   namespace
   {
-    std::function<void(Window, u8)> g_renderer_death_listener;
+    Option<Function<auto(Window, u8)->void>> g_renderer_death_listener;
   }
-  auto set_renderer_death_listener_internal(std::function<void(Window, u8)> listener) -> void
+  auto set_renderer_death_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void
   {
     g_renderer_death_listener = std::move(listener);
   }
@@ -396,7 +396,7 @@ namespace LaVista::_internal
   {
     if (g_renderer_death_listener && window != nullptr)
     {
-      g_renderer_death_listener(window, reason);
+      (*g_renderer_death_listener)(window, reason);
     }
   }
 
@@ -1009,7 +1009,7 @@ namespace LaVista::_internal
    */
   namespace
   {
-    ExternalFileDropResolver g_external_file_drop_resolver;
+    Option<ExternalFileDropResolver> g_external_file_drop_resolver;
 
     // Percent-encode for decodeURIComponent, exactly as the win64 and Linux arms do: after this no
     // path byte can terminate the JS string literal or upset the script's own encoding. Everything
@@ -1091,7 +1091,7 @@ namespace LaVista::_internal
       char win_id[40];
       std::snprintf(win_id, sizeof(win_id), "win-%llx",
                     static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(view)));
-      const std::string payload = g_external_file_drop_resolver(win_id, x, y, paths);
+      const std::string payload = (*g_external_file_drop_resolver)(win_id, x, y, paths);
       if (payload.empty())
       {
         return {}; // resolver rejected / host-bug guard (already logged there)

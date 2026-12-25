@@ -657,7 +657,7 @@ namespace LaVista::_internal
     // The app's drop resolver. Registered once at
     // startup through LaVista::set_external_file_drop_resolver; the win64 global of the same
     // name in webview_management_win64.cpp is the reference.
-    ExternalFileDropResolver g_external_file_drop_resolver;
+    Option<ExternalFileDropResolver> g_external_file_drop_resolver;
 
     // GTK hands out filesystem paths in UTF-8; the resolver seam speaks std::wstring
     // (4-byte UTF-32 here). A path that is not valid
@@ -708,7 +708,7 @@ namespace LaVista::_internal
       char win_id[40];
       std::snprintf(win_id, sizeof(win_id), "win-%llx",
                     static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(view)));
-      const std::string payload = g_external_file_drop_resolver(win_id, x, y, paths);
+      const std::string payload = (*g_external_file_drop_resolver)(win_id, x, y, paths);
       if (payload.empty())
       {
         return {}; // resolver rejected / host-bug guard (already logged there)
@@ -2069,7 +2069,7 @@ namespace LaVista::_internal
   // platform that raises events calls notify, but the setter must link everywhere).
   namespace
   {
-    std::function<void(Window, u8)> g_window_event_listener;
+    Option<Function<auto(Window, u8)->void>> g_window_event_listener;
   }
 
   // GdkToplevel::state changed -- the WM applied a maximize/fullscreen/focus
@@ -2299,7 +2299,7 @@ namespace LaVista::_internal
                              delete owned;
                            });
   }
-  auto set_window_event_listener_internal(std::function<void(Window, u8)> listener) -> void
+  auto set_window_event_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void
   {
     g_window_event_listener = std::move(listener);
   }
@@ -2307,7 +2307,7 @@ namespace LaVista::_internal
   {
     if (g_window_event_listener && window != nullptr)
     {
-      g_window_event_listener(window, kind);
+      (*g_window_event_listener)(window, kind);
     }
   }
 
@@ -2316,9 +2316,9 @@ namespace LaVista::_internal
   // plumbing above.
   namespace
   {
-    std::function<void(Window, u8)> g_renderer_death_listener;
+    Option<Function<auto(Window, u8)->void>> g_renderer_death_listener;
   }
-  auto set_renderer_death_listener_internal(std::function<void(Window, u8)> listener) -> void
+  auto set_renderer_death_listener_internal(Option<Function<auto(Window, u8)->void>> listener) -> void
   {
     g_renderer_death_listener = std::move(listener);
   }
@@ -2326,7 +2326,7 @@ namespace LaVista::_internal
   {
     if (g_renderer_death_listener && window != nullptr)
     {
-      g_renderer_death_listener(window, reason);
+      (*g_renderer_death_listener)(window, reason);
     }
   }
 
