@@ -68,6 +68,31 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
           WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
 
+  # Checks the Strict code, with the released auxid command. It builds the project itself, in out/auxid.
+  strict:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Ninja, GTK 4, WebKitGTK 6.0 and Clang 23
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+
+      - name: Install the auxid command
+        run: curl -fsSL https://raw.githubusercontent.com/auxid-org/auxid-cli/main/install.sh | sh
+
+      - name: Validate
+        run: PATH="$HOME/.auxid/bin:/usr/lib/llvm-23/bin:$PATH" auxid validate
+
   build-macos:
     runs-on: macos-latest
     permissions:

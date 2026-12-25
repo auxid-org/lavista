@@ -15,12 +15,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <auxid/macros.hpp>
+
 #include <cstring>
 #include <string_view>
 
 import auxid;
 import auxid.test;
 import lavista.internal;
+
+AU_PROFILE(trusted, "the bytes of every bundle are made here, and outlive the entries that point into them");
 
 using namespace au;
 

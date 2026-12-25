@@ -14,9 +14,13 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include <auxid/macros.hpp>
+
 import auxid;
 import auxid.test;
 import lavista.internal;
+
+AU_PROFILE(strict);
 
 using namespace au;
 
@@ -130,5 +134,6 @@ namespace
     }
   };
 
-  const test::AutoRegister<PageHtmlBlock> _registered;
+  // SAFETY: only adds to a list that is made when it is first used, so the order of globals does not matter.
+  AU_UNSAFE const test::AutoRegister<PageHtmlBlock> _registered;
 } // namespace

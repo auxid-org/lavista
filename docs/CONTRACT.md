@@ -50,7 +50,7 @@ documented no-op.
 * **Semantics.** Queries only. `cursor_screen_point` gives the pointer position in desktop
   coordinates and the display under it, which a web page can't find out for itself.
   `query_color_scheme` returns `ColorScheme{dark, high_contrast}` from the same source that
-  raises `ColorSchemeChanged` (§2.6), so the query and the event agree.
+  raises `ColorSchemeChanged` (§2.7), so the query and the event agree.
 * **Error mode.** `get_displays` and `cursor_screen_point` return `Result<>`.
   `native_window_id` returns `0` where there is no stable id (Wayland, headless).
   `webview_runtime_version` returns `""` when it can't be read. `query_color_scheme` never
@@ -109,7 +109,17 @@ title-bar webview, `layout_webviews`, `set_popup_titlebar_defaults` /
   to the system browser and other URIs to the page as a `lavista-open-uri` event.
 * **Capability.** `apply_window_frame_theme` ↔ `PerWindowFrameTheme`.
 
-### 2.5 Webview teardown and renderer crashes — mixed
+### 2.5 Handles of windows — `universal`
+
+* **Semantics.** A `Window` is a number that `create_window` gives out once. It can be copied and
+  kept, also in callbacks. The state behind it is found by that number (`window_ptr`), on the main
+  thread only.
+* **Error mode.** After `destroy_window`, and for an empty `Window`, functions that return a
+  `Result<>` fail with `Window is null`, and the others do nothing.
+* **Callbacks of the system.** They get the number as their argument (`window_to_argument`), never
+  the address of the state. One that comes after the window is gone finds nothing.
+
+### 2.6 Webview teardown and renderer crashes — mixed
 
 `prepare_content_webview_destroy`, `detach_renderer_for_forced_teardown`,
 `restore_content_webview_after_failed_destroy`, and the renderer-crash listener.
@@ -123,7 +133,7 @@ title-bar webview, `layout_webviews`, `set_popup_titlebar_defaults` /
   macOS reports `webViewWebContentProcessDidTerminate:` as `Crashed`.
 * **Capability.** None; the no-ops are documented in the source.
 
-### 2.6 Window and OS events — mixed
+### 2.7 Window and OS events — mixed
 
 `StateChanged`, `DisplayChanged`, `Resumed`, `ColorSchemeChanged`, through
 `notify_window_state_event` / `set_window_event_listener`.
@@ -139,7 +149,7 @@ title-bar webview, `layout_webviews`, `set_popup_titlebar_defaults` /
   page that wants to follow the OS should listen for this event.
 * **Capability.** `ColorSchemeChanged` ↔ `OsColorSchemeEvents`; `Resumed` ↔ `OsResumeEvents`.
 
-### 2.7 Drag and drop — where the platforms differ most
+### 2.8 Drag and drop — where the platforms differ most
 
 Dropping files **in**, `platform_stage_file_drag`, `platform_begin_file_drag`,
 `platform_drag_stage_dir`.
@@ -178,7 +188,7 @@ Dropping files **in**, `platform_stage_file_drag`, `platform_begin_file_drag`,
     multiple files, and on Linux, which uses `stage_file_drag` instead.
 * **Capability.** Dragging out ↔ `FileDragOut`.
 
-### 2.8 Clipboard and binary data — mixed
+### 2.9 Clipboard and binary data — mixed
 
 `write_clipboard_text` / `read_clipboard_text`, `post_binary_data`.
 
@@ -189,7 +199,7 @@ Dropping files **in**, `platform_stage_file_drag`, `platform_begin_file_drag`,
   short nested GLib loop. `post_binary_data` fails on macOS (see `BinaryPostTransport`).
 * **Capability.** `post_binary_data` ↔ `BinaryPostTransport`.
 
-### 2.9 Page bundle — mixed
+### 2.10 Page bundle — mixed
 
 `load_spa_bundle_into_webview`, `platform_load_embedded_bundle`.
 
@@ -201,7 +211,7 @@ Dropping files **in**, `platform_stage_file_drag`, `platform_begin_file_drag`,
   the page as files inside the `.app`.
 * **Capability.** `load_embedded_bundle` ↔ `EmbeddedBundle`.
 
-### 2.10 Shell integration — `universal`
+### 2.11 Shell integration — `universal`
 
 `platform_reveal_path_in_file_manager`, `platform_open_external_target`,
 `platform_move_to_trash`.
@@ -299,7 +309,7 @@ stub that returns `{}` tells the caller the work happened. The two allowed forms
 
 Today: macOS `post_binary_data`, macOS and Linux `begin_file_drag`, and macOS
 `load_embedded_bundle` fail; Linux `stage_file_drag` fails when it could copy nothing. The
-`void` no-ops in §2.4 and §2.5 return nothing and promise nothing, so they don't break this
+`void` no-ops in §2.4 and §2.6 return nothing and promise nothing, so they don't break this
 rule.
 
 ---

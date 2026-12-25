@@ -37,6 +37,8 @@
 import auxid;
 import lavista;
 
+AU_PROFILE(trusted, "uses the C library to print and read, and everything is on the main thread");
+
 using namespace au;
 
 namespace

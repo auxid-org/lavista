@@ -15,6 +15,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <auxid/macros.hpp>
+
 #include <file_dialog_filter_validation.hpp>
 
 #include <string>
@@ -23,6 +25,8 @@
 
 import auxid;
 import auxid.test;
+
+AU_PROFILE(trusted, "every text is a literal or made here, and is valid during the call that reads it");
 
 using namespace au;
 

@@ -15,6 +15,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <auxid/macros.hpp>
+
 #include <navigation_policy.hpp>
 
 #include <array>
@@ -22,6 +24,8 @@
 
 import auxid;
 import auxid.test;
+
+AU_PROFILE(trusted, "every text is a literal");
 
 using namespace au;
 

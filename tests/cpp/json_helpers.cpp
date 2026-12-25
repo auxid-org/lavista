@@ -15,11 +15,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <auxid/macros.hpp>
+
 #include <limits>
 
 import auxid;
 import auxid.test;
 import lavista;
+
+AU_PROFILE(strict);
 
 using namespace au;
 
@@ -62,7 +66,8 @@ namespace
 
     auto escape_control_characters() -> bool
     {
-      const StringView nul_and_low("\x00\x01\x1f", 3);
+      String nul_and_low("\x01\x1f");
+      nul_and_low = String::format("{}{}", '\0', nul_and_low);
       return check_eq(LaVista::json_escape_for_string_literal("\b\f\n\r\t"), String("\"\\b\\f\\n\\r\\t\""),
                       "named control escapes") &&
              check_eq(LaVista::json_escape_for_string_literal("\n\t\x01"), String("\"\\n\\t\\u0001\""),
@@ -143,5 +148,6 @@ namespace
     }
   };
 
-  const test::AutoRegister<JsonHelpersBlock> _registered;
+  // SAFETY: only adds to a list that is made when it is first used, so the order of globals does not matter.
+  AU_UNSAFE const test::AutoRegister<JsonHelpersBlock> _registered;
 } // namespace

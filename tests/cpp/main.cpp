@@ -21,9 +21,11 @@
 import auxid;
 import auxid.test;
 
+AU_PROFILE(strict);
+
 using namespace au;
 
-int main(int argc, char *argv[])
+auto main(int argc, char *argv[]) -> int
 {
   AU_UNUSED(argc);
   AU_UNUSED(argv);

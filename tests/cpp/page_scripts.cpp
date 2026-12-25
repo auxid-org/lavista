@@ -15,12 +15,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <auxid/macros.hpp>
+
 #include <initializer_list>
 
 import auxid;
 import auxid.test;
 import lavista.definitions;
 import lavista.internal;
+
+AU_PROFILE(strict);
 
 using namespace au;
 
@@ -83,8 +87,8 @@ namespace
     {
       struct Case
       {
-        StringView in;
-        StringView out;
+        StringView AU_IN(static) in;
+        StringView AU_IN(static) out;
       };
       const Case cases[] = {
           {"token=abc next", "token=<REDACTED> next"},
@@ -178,5 +182,6 @@ namespace
     }
   };
 
-  const test::AutoRegister<PageScriptsBlock> _registered;
+  // SAFETY: only adds to a list that is made when it is first used, so the order of globals does not matter.
+  AU_UNSAFE const test::AutoRegister<PageScriptsBlock> _registered;
 } // namespace
