@@ -98,7 +98,7 @@ namespace LaVista::_internal
       entry.len = data_len;
       entry.mime = reinterpret_cast<const char *>(data + mime_off);
       entry.mime_len = mime_len;
-      pack.entries_.insert(std::move(key), entry);
+      pack.entries_.insert_if_absent(std::move(key), entry);
     }
     return pack;
   }

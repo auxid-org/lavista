@@ -37,6 +37,7 @@ module;
 #include <utility>
 
 #define STB_IMAGE_IMPLEMENTATION
+#define STBI_NO_SIMD // The SIMD code needs more stack than Auxid permits, and this only reads icons.
 #define STBIDEF static
 #include <stb_image.h>
 
@@ -87,10 +88,11 @@ namespace
       return fail("Cannot open file: {}", path.string());
     }
     String out;
-    char buf[16384];
-    while (in.read(buf, sizeof(buf)) || in.gcount() != 0)
+    // On the heap: Auxid refuses functions whose variables are larger than the guard page of a stack.
+    Vec<char> buf(16384);
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() != 0)
     {
-      out.append(StringView(buf, static_cast<usize>(in.gcount())));
+      out.append(StringView(buf.data(), static_cast<usize>(in.gcount())));
     }
     return out;
   }

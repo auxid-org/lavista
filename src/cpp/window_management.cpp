@@ -2601,7 +2601,7 @@ namespace LaVista
       return fail(std::move(bind_result.unwrap_err()));
     }
 
-    window_ptr(window)->binding_contexts.insert(event_key, std::move(binding_ctx));
+    window_ptr(window)->binding_contexts.insert_or_assign(event_key, std::move(binding_ctx));
     return {};
   }
 
@@ -2673,7 +2673,7 @@ namespace LaVista
       return fail(std::move(bind_result.unwrap_err()));
     }
 
-    window_ptr(window)->json_binding_contexts.insert(name_key, std::move(binding_ctx));
+    window_ptr(window)->json_binding_contexts.insert_or_assign(name_key, std::move(binding_ctx));
     return {};
   }
 

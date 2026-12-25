@@ -2588,7 +2588,7 @@ namespace LaVista::_internal
     {
       std::memcpy(bytes.data(), buffer.data(), n);
     }
-    (void) window_ptr(window)->pending_binary_buffers.insert(id, std::move(bytes));
+    window_ptr(window)->pending_binary_buffers.insert_or_assign(id, std::move(bytes));
 
     return id;
   }

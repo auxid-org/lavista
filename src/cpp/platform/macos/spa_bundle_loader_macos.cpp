@@ -39,6 +39,7 @@ module;
 #include <string_view>
 #include <sys/socket.h>
 #include <thread>
+#include <vector>
 #include <unistd.h>
 #include <utility>
 
@@ -344,12 +345,13 @@ class SpaHttpServer
       {
         return;
       }
-      char buffer[65536];
+      // On the heap: Auxid refuses functions whose variables are larger than the guard page of a stack.
+      std::vector<char> buffer(65536);
       while (input)
       {
-        input.read(buffer, sizeof(buffer));
+        input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         const std::streamsize count = input.gcount();
-        if (count > 0 && !send_all(client, buffer, static_cast<std::size_t>(count)))
+        if (count > 0 && !send_all(client, buffer.data(), static_cast<std::size_t>(count)))
         {
           return;
         }
