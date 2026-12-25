@@ -8,19 +8,19 @@ Who wrote the code in this repository: Claude and IASoft Engineers. How it's mea
 
 | | Lines | Claude | IASoft Engineers |
 | --- | --- | --- | --- |
-| Whole repository | 21,336 | **98.5%** | **1.5%** |
-| Commits | | 17 | 1 |
+| Whole repository | 21,202 | **99.1%** | **0.9%** |
+| Commits | | 20 | 1 |
 
-Measured at the code in `HEAD`. 98,301 more lines are copies of other projects, which isn't credited to anyone. Percentages are rounded.
+Measured at the code in `HEAD`. 6,968 more lines are vendored third-party code, which isn't credited to anyone. Percentages are rounded.
 
 ## Map
 
 | Area | Lines | Claude | IASoft Engineers | Mostly |
 | --- | --- | --- | --- | --- |
-| Library | 18,221 | 99.9% | 0.1% | Claude |
-| Tests | 1,548 | 97.1% | 2.9% | Claude |
+| Library | 18,225 | 99.9% | 0.1% | Claude |
+| Tests | 1,536 | 97.5% | 2.5% | Claude |
 | Examples | 399 | 100.0% | 0.0% | Claude |
-| Build | 422 | 37.9% | 62.1% | IASoft Engineers |
-| CI and tools | 746 | 99.2% | 0.8% | Claude |
+| Build | 299 | 53.5% | 46.5% | Mixed: Claude, IASoft Engineers |
+| CI and tools | 743 | 99.2% | 0.8% | Claude |
 
 <!-- /measured -->

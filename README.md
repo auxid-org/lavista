@@ -4,7 +4,7 @@
 
   <img src="https://img.shields.io/badge/license-Apache_2.0-darkblue.svg" alt="License"/>
   <img src="https://img.shields.io/badge/standard-C%2B%2B20-darkred.svg" alt="C++ Standard"/>
-  <img src="https://img.shields.io/badge/compiler-MSVC | Clang-darkgreen.svg" alt="Compiler"/>
+  <img src="https://img.shields.io/badge/compiler-Clang_21+-darkgreen.svg" alt="Compiler"/>
   <img src="https://img.shields.io/badge/platforms-Windows | macOS | Linux-darkslateblue.svg" alt="Platforms"/>
 
   <p style="padding-top: 0.2rem;">
@@ -28,11 +28,11 @@ We're watching with curiosity how AI is shaping our industry. It's already a cor
 
 ## Status
 
-hello-lavista has been built and run on macOS arm64 (Homebrew LLVM), Windows 10 x64 (MSVC 14.52 and Clang 23) and Ubuntu 26.04 x64 (Clang 21). The Windows check ran in a VM without a GPU, so WebGPU drawing there is not yet tested on real hardware.
+hello-lavista has been built and run on macOS arm64 (Homebrew LLVM), Windows 10 x64 (Clang 23) and Ubuntu 26.04 x64 (Clang 21). The Windows check ran in a VM without a GPU, so WebGPU drawing there is not yet tested on real hardware.
 
 ## Quick start
 
-You need CMake 3.28 or newer and Clang or MSVC. On macOS use Homebrew LLVM (`brew install llvm ninja`), because AppleClang can't build C++20 modules. On Windows, Clang must be version 22 or newer for the VS 2026 standard library; the Clang that ships with Visual Studio is older, so install LLVM separately or use MSVC. On Linux you also need the GTK 4 and WebKitGTK 6.0 development packages (`libgtk-4-dev libwebkitgtk-6.0-dev` on Debian and Ubuntu).
+You need CMake 3.28 or newer and Clang 21 or newer. GCC and Microsoft's `cl` aren't supported. On macOS use Homebrew LLVM (`brew install llvm ninja`), because AppleClang can't build C++20 modules. On Windows, Clang must be version 22 or newer for the VS 2026 standard library; the Clang that ships with Visual Studio is older, so install LLVM separately. On Linux you also need the GTK 4 and WebKitGTK 6.0 development packages (`libgtk-4-dev libwebkitgtk-6.0-dev` on Debian and Ubuntu).
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
@@ -138,8 +138,8 @@ ctest --preset LaVista-arm64-darwin
 | Target | Presets |
 | --- | --- |
 | macOS | `LaVista-arm64-darwin` |
-| Linux | `LaVista-x64-linux`, `LaVista-arm64-linux` (Clang), and `-gcc` versions |
-| Windows | `LaVista-x64-windows-msvc`, `LaVista-x64-windows-clang`, `LaVista-x64-windows` (Visual Studio), and ARM64 versions |
+| Linux | `LaVista-x64-linux`, `LaVista-arm64-linux` |
+| Windows | `LaVista-x64-windows-clang`, `LaVista-arm64-windows-clang` |
 
 Examples and tests build when LaVista is the top-level project. `TestSuite` holds the tests that need no window (the navigation policy, file-dialog filters, JSON helpers and the embedded-bundle format). `WindowTests` opens a real window and checks the round trips between C++ and the page: function calls, events both ways, script evaluation, title and size, file drops and binary data. It needs a desktop session, so configure with `-DLAVISTA_WINDOW_TESTS=ON` to make `ctest` run it; CI does this on every platform, under Xvfb on Linux. `LAVISTA_TEST_AFFORDANCES`, on by default, compiles in the hooks tests use to drive a window, such as running scripts and faking file drops. Turn it off for release builds; the API stays the same.
 

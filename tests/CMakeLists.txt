@@ -13,12 +13,6 @@ target_include_directories(TestSuite PRIVATE
 )
 target_link_libraries(TestSuite PRIVATE LaVista libauxid-test)
 set_target_properties(TestSuite PROPERTIES CXX_SCAN_FOR_MODULES ON)
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND WIN32)
-    target_link_libraries(TestSuite PRIVATE stdc++exp)
-endif()
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_link_options(TestSuite PRIVATE "LINKER:--allow-multiple-definition")
-endif()
 add_test(NAME TestSuite COMMAND TestSuite)
 
 # WindowTests opens a real window on the system webview (see cpp/window/main.cpp). It always builds;
@@ -26,12 +20,6 @@ add_test(NAME TestSuite COMMAND TestSuite)
 add_executable(WindowTests "cpp/window/main.cpp")
 target_link_libraries(WindowTests PRIVATE LaVista)
 set_target_properties(WindowTests PROPERTIES CXX_SCAN_FOR_MODULES ON)
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND WIN32)
-    target_link_libraries(WindowTests PRIVATE stdc++exp)
-endif()
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_link_options(WindowTests PRIVATE "LINKER:--allow-multiple-definition")
-endif()
 add_custom_command(TARGET WindowTests POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_LIST_DIR}/window-spa"

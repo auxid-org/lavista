@@ -26,26 +26,31 @@ jobs:
         run: python3 tools/authorship_map.py --check
 
   build-linux:
-    # Same runner as Auxid: apt.llvm.org has no LLVM 20 packages for newer Ubuntu images.
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        clang: [21, 23]
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Install Ninja, GTK 4, WebKitGTK 6.0 and a virtual display
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev xvfb dbus-x11
 
-      - name: Install Clang 20
+      - name: Install Clang ${{ matrix.clang }}
         run: |
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
-          sudo ./llvm.sh 20
-          sudo ln -sf /usr/bin/clang-20   /usr/bin/clang
-          sudo ln -sf /usr/bin/clang++-20 /usr/bin/clang++
+          sudo ./llvm.sh ${{ matrix.clang }}
+          sudo ln -sf /usr/bin/clang-${{ matrix.clang }}   /usr/bin/clang
+          sudo ln -sf /usr/bin/clang++-${{ matrix.clang }} /usr/bin/clang++
           clang++ --version
 
       - name: Configure
@@ -70,6 +75,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Install LLVM and Ninja
         run: |
@@ -85,27 +92,6 @@ jobs:
       - name: Test
         run: ctest --preset LaVista-arm64-darwin --output-on-failure
 
-  build-windows-msvc:
-    # Auxid's MSVC lane stays on windows-2022 (MSVC 14.44): VS 2026's 14.51 hit an internal compiler
-    # error importing auxid.core. LaVista has also been built locally with 14.52.
-    runs-on: windows-2022
-    permissions:
-      contents: read
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ilammy/msvc-dev-cmd@v1
-
-      - name: Configure
-        run: cmake --preset LaVista-x64-windows-msvc -DLAVISTA_WINDOW_TESTS=ON
-
-      - name: Build
-        run: cmake --build --preset LaVista-x64-windows-msvc --config Release
-
-      - name: Test
-        run: ctest --preset LaVista-x64-windows-msvc --output-on-failure
-
   build-windows-clang:
     runs-on: windows-latest
     permissions:
@@ -113,6 +99,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: ilammy/msvc-dev-cmd@v1
 
