@@ -31,7 +31,7 @@ endif()
 FetchContent_Declare(
   webview
   GIT_REPOSITORY https://github.com/webview/webview
-  GIT_TAG 0.12.0
+  GIT_TAG 3ab4b5d722438fc8a13e6ca830c5e2372d19a01d # 0.12.0
   SYSTEM
 )
 set(WEBVIEW_BUILD_DOCS OFF)
