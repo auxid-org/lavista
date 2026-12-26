@@ -21,9 +21,9 @@
 
 AU_PROFILE(trusted, "the platform code owns what these handles name, and frees it");
 
-namespace LaVista
+namespace lavista
 {
   struct PlatformWindowContext
   {
   };
-} // namespace LaVista
+} // namespace lavista

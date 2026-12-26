@@ -257,7 +257,7 @@ namespace
     static auto send_error(int client, u16 status, bool head_only) -> void
     {
       const String body = String::format("{}\n", status);
-      if (send_all(client, LaVista::_internal::page_response_head(status, "text/plain; charset=utf-8", body.size())) &&
+      if (send_all(client, lavista::_internal::page_response_head(status, "text/plain; charset=utf-8", body.size())) &&
           !head_only)
       {
         (void) send_all(client, body);
@@ -277,7 +277,7 @@ namespace
       {
         return;
       }
-      const LaVista::_internal::PageRequest request = LaVista::_internal::parse_page_request(head, m_host);
+      const lavista::_internal::PageRequest request = lavista::_internal::parse_page_request(head, m_host);
       if (request.status != 200)
       {
         send_error(client, request.status, request.head_only);
@@ -300,8 +300,8 @@ namespace
         return;
       }
 
-      if (!send_all(client, LaVista::_internal::page_response_head(
-                                200, LaVista::_internal::content_type_of(request.path), left)) ||
+      if (!send_all(client, lavista::_internal::page_response_head(
+                                200, lavista::_internal::content_type_of(request.path), left)) ||
           request.head_only)
       {
         return;
@@ -393,7 +393,7 @@ namespace
   }
 } // namespace
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   auto load_spa_bundle_into_webview(Window window, webview_t w, const filesystem::Path &index_html,
                                     const filesystem::Path &bundle_dir_abs, const String &spa_query) -> Result<void>
@@ -402,7 +402,7 @@ namespace LaVista::_internal
     const SpaHttpServer *const server = server_for(bundle_dir_abs);
     if (server == nullptr)
     {
-      return fail("failed to start the macOS SPA loopback server");
+      return fail(Status::Failed, "failed to start the macOS SPA loopback server");
     }
     // Before navigating, so that the policy already knows the origin of the page.
     g_macos_spa_port.store(server->port(), std::memory_order_relaxed);
@@ -416,7 +416,7 @@ namespace LaVista::_internal
 
   auto platform_load_embedded_bundle() -> Result<BundlePackView>
   {
-    return fail("embedded Mach-O SPA bundles are not enabled (dev build serves the SPA from disk)");
+    return fail(Status::Unsupported, "embedded Mach-O SPA bundles are not enabled (dev build serves the SPA from disk)");
   }
 
   // Empty until the first page, which the policy treats as having no origin to compare with.
@@ -429,7 +429,7 @@ namespace LaVista::_internal
     }
     return String("http://127.0.0.1:") + String::format("{}", port);
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal
 
 // C-linkage accessor for the module-free ObjC++ navigation delegate
 // (window_platform_macos.mm): the live SPA loopback port, or 0 before the SPA has loaded.

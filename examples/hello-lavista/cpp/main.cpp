@@ -37,23 +37,23 @@ auto run_app() -> Result<void>
   AU_TRY_VAR(exe, env::executable_path());
   const auto spa_dir = exe.parent_path() / "hello-lavista-spa";
 
-  LaVista::WindowCreateOptions win_opts;
+  lavista::WindowOptions win_opts;
   win_opts.title = "Hello LaVista";
   win_opts.spa_bundle_path = String(spa_dir.string().c_str());
   win_opts.icon_path = String((spa_dir / "logo-mark.png").string().c_str());
   win_opts.width = 800;
   win_opts.height = 600;
 
-  AU_TRY_VAR(window, LaVista::create_window(win_opts));
+  AU_TRY_VAR(window, lavista::Window::create(win_opts));
 
   // Event-driven loop: wait_for_events blocks between frames so an idle window
   // uses ~no CPU. (An app that renders every frame would omit it and spin instead.)
-  while (LaVista::update_window(window))
+  while (window.update())
   {
-    LaVista::wait_for_events(window);
+    window.wait_for_events();
   }
 
-  AU_TRY_DISCARD(LaVista::destroy_window(window));
+  AU_TRY_DISCARD(window.destroy());
 
   return {};
 }

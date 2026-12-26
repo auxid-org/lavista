@@ -25,7 +25,7 @@
 
 AU_PROFILE(strict);
 
-namespace LaVista::_dialog_validation
+namespace lavista::_dialog_validation
 {
   inline constexpr std::size_t max_filter_groups = 64;
   inline constexpr std::size_t max_extensions_per_group = 128;
@@ -171,4 +171,4 @@ namespace LaVista::_dialog_validation
     }
     return result;
   }
-} // namespace LaVista::_dialog_validation
+} // namespace lavista::_dialog_validation

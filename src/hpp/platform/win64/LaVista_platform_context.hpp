@@ -23,7 +23,7 @@
 
 AU_PROFILE(trusted, "the platform code owns what these handles name, and frees it");
 
-namespace LaVista
+namespace lavista
 {
   struct PlatformWindowContext
   {
@@ -35,4 +35,4 @@ namespace LaVista
     // the border until the window is resized).
     int frame_dark = -1;
   };
-} // namespace LaVista
+} // namespace lavista

@@ -25,7 +25,7 @@ module lavista.internal;
 
 AU_PROFILE(strict);
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -50,7 +50,7 @@ namespace LaVista::_internal
     }
 
     // Global active pack (see header). Raw pointer: the BundlePack is owned by
-    // create_window's caller state / a static in the app; this only observes it.
+    // Window::create's caller state / a static in the app; this only observes it.
     BundlePack *g_active_bundle_pack = nullptr;
   } // namespace
 
@@ -71,23 +71,23 @@ namespace LaVista::_internal
     const usize size = image.size();
     if (size < LVPACK_HEADER_SIZE)
     {
-      return fail("lvpack: image too small for header ({} bytes)", size);
+      return fail(Status::ParseError, "lvpack: image too small for header ({} bytes)", size);
     }
     if (text_of(image.first(LVPACK_MAGIC.size())) != LVPACK_MAGIC)
     {
-      return fail("lvpack: bad magic");
+      return fail(Status::ParseError, "lvpack: bad magic");
     }
     const u32 version = read_u32_le(image, 4);
     if (version != LVPACK_VERSION)
     {
-      return fail("lvpack: unsupported version {}", version);
+      return fail(Status::Unsupported, "lvpack: unsupported version {}", version);
     }
     const u32 count = read_u32_le(image, 8);
     // Index must fit. Use 64-bit math so a hostile count can't wrap.
     const u64 index_end = static_cast<u64>(LVPACK_HEADER_SIZE) + static_cast<u64>(count) * LVPACK_INDEX_ENTRY_SIZE;
     if (index_end > size)
     {
-      return fail("lvpack: truncated index ({} entries)", count);
+      return fail(Status::ParseError, "lvpack: truncated index ({} entries)", count);
     }
 
     BundlePack pack;
@@ -108,7 +108,7 @@ namespace LaVista::_internal
       const u64 data_end = static_cast<u64>(data_off) + data_len;
       if (path_end > size || mime_end > size || data_end > size)
       {
-        return fail("lvpack: entry {} range out of bounds", i);
+        return fail(Status::ParseError, "lvpack: entry {} range out of bounds", i);
       }
 
       String key(text_of(image.subspan(path_off, path_len)));
@@ -124,4 +124,4 @@ namespace LaVista::_internal
     // au HashMap::find returns a pointer to the value (nullptr if absent).
     return entries_.find(String(path));
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

@@ -32,7 +32,7 @@ module lavista.internal;
 
 AU_PROFILE(strict);
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -158,4 +158,4 @@ namespace LaVista::_internal
     }
     return "application/octet-stream";
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

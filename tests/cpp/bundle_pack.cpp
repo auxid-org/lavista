@@ -30,8 +30,8 @@ using namespace au;
 
 namespace
 {
-  using LaVista::_internal::BundlePack;
-  using LaVista::_internal::BundlePackEntry;
+  using lavista::_internal::BundlePack;
+  using lavista::_internal::BundlePackEntry;
 
   struct PackSpec
   {

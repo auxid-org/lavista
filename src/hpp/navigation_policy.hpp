@@ -38,7 +38,7 @@
 
 AU_PROFILE(strict);
 
-namespace LaVista::nav_policy
+namespace lavista::nav_policy
 {
   // The two navigation shapes the engines report. A single top-level page navigation
   // (address-bar-style, main frame) vs. a request for a NEW window/tab
@@ -87,4 +87,4 @@ namespace LaVista::nav_policy
 
   // An external web/mail navigation (http://, https://, mailto:) -- routed to the OS.
   auto is_external_web(std::string_view url) -> bool;
-} // namespace LaVista::nav_policy
+} // namespace lavista::nav_policy

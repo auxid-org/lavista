@@ -21,7 +21,7 @@
 
 AU_PROFILE(trusted, "the platform code owns what these handles name, and frees it");
 
-namespace LaVista
+namespace lavista
 {
   struct PlatformWindowContext
   {
@@ -30,4 +30,4 @@ namespace LaVista
     void *content_view = nullptr;
     void *titlebar_view = nullptr;
   };
-} // namespace LaVista
+} // namespace lavista

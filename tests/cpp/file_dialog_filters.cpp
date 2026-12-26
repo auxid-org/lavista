@@ -32,7 +32,7 @@ using namespace au;
 
 namespace
 {
-  namespace dv = LaVista::_dialog_validation;
+  namespace dv = lavista::_dialog_validation;
 
   struct FileDialogFiltersBlock final : test::Block
   {

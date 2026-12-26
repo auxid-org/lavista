@@ -26,7 +26,7 @@ module lavista.internal;
 
 AU_PROFILE(trusted, "the Windows API has raw handles");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -57,7 +57,7 @@ namespace LaVista::_internal
       Vec<Win32MonitorRaw> raw;
       if (EnumDisplayMonitors(nullptr, nullptr, win32_monitor_enum_proc, reinterpret_cast<LPARAM>(&raw)) == 0)
       {
-        return fail("EnumDisplayMonitors() failed");
+        return fail(Status::Failed, "EnumDisplayMonitors() failed");
       }
       std::sort(raw.begin(), raw.end(), [](const Win32MonitorRaw &a, const Win32MonitorRaw &b) {
         if (a.primary != b.primary)
@@ -92,7 +92,7 @@ namespace LaVista::_internal
     POINT cursor{};
     if (GetCursorPos(&cursor) == FALSE)
     {
-      return fail("GetCursorPos failed");
+      return fail(Status::Failed, "GetCursorPos failed");
     }
     CursorScreenPoint out{};
     out.x = static_cast<i32>(cursor.x);
@@ -118,4 +118,4 @@ namespace LaVista::_internal
   {
     return win32_collect_displays();
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

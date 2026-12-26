@@ -10,10 +10,10 @@ platforms differ, and which `Capability` says whether it works.
 
 ## 1. The capability API
 
-Apps should branch on *capability*, not on *platform*. `LaVista::supports(Capability)` says
+Apps should branch on *capability*, not on *platform*. `lavista::supports(Capability)` says
 what the running platform and session actually do, so app code writes
-`if (LaVista::supports(LaVista::Capability::FileDragOut))` instead of `#if _WIN32`. The enum
-is declared in `lavista.definitions.cppm` and the function in `lavista.cppm`; each platform
+`if (lavista::supports(lavista::Capability::FileDragOut))` instead of `#if _WIN32`. The enum
+and `Window` are declared in `lavista.definitions.cppm`, and the other functions in `lavista.cppm`; each platform
 answers in its own `platform_supports`, and the `fallback` build answers `false` to everything.
 
 **The values describe what works today.** A capability whose operation is a no-op or fails
@@ -26,7 +26,7 @@ returns `false`.
 | `PerWindowFrameTheme` | ✅ | ✅ | ❌ | Windows: `DWMWA_USE_IMMERSIVE_DARK_MODE` and `DWMWA_BORDER_COLOR` · macOS: `NSWindow.appearance` · Linux: GTK has only an app-wide dark preference |
 | `OsColorSchemeEvents` | ✅ | ✅ | ✅ | `ColorSchemeChanged` is raised, and `query_color_scheme()` answers, from the same OS source (Windows: theme registry and `WM_SETTINGCHANGE`; macOS: `NSApp.effectiveAppearance` and the accessibility display options; Linux: the `org.freedesktop.appearance` settings portal, with a GtkSettings fallback). On Linux with no portal or session bus the event is never raised |
 | `OsResumeEvents`      | ✅ | ✅ | ✅ | Windows: `WM_POWERBROADCAST` · macOS: `NSWorkspaceDidWakeNotification` · Linux: logind `PrepareForSleep(false)`, never raised when the system bus can't be reached |
-| `WindowRaise`         | ✅ | ✅ | ⚙️ | `move_window_top` raises the window. On Linux it is `true` on X11 and `false` on Wayland, where the compositor may refuse an unrequested raise |
+| `WindowRaise`         | ✅ | ✅ | ⚙️ | `Window::move_to_top` raises the window. On Linux it is `true` on X11 and `false` on Wayland, where the compositor may refuse an unrequested raise |
 | `EmbeddedBundle`      | ✅ | ❌ | ✅ | Windows: an RCDATA `LAVISTA_BUNDLE` resource · Linux: an image embedded in the ELF file · macOS: the page is served from files inside the `.app` |
 | `InputFocusQuery`     | ✅ | ✅ | ✅ | Windows: the foreground `HWND` · macOS: `NSWindow.isKeyWindow` · Linux: the X11 focus chain, or `gtk_window_is_active` on Wayland |
 
@@ -51,9 +51,9 @@ documented no-op.
   coordinates and the display under it, which a web page can't find out for itself.
   `query_color_scheme` returns `ColorScheme{dark, high_contrast}` from the same source that
   raises `ColorSchemeChanged` (§2.7), so the query and the event agree.
-* **Error mode.** `get_displays` and `cursor_screen_point` return `Result<>`.
+* **Error mode.** `list_displays` and `cursor_screen_point` return `Result<>`.
   `native_window_id` returns `0` where there is no stable id (Wayland, headless).
-  `webview_runtime_version` returns `""` when it can't be read. `query_color_scheme` never
+  `webview_version` returns `""` when it can't be read. `query_color_scheme` never
   fails; with no readable source it answers "light, no high contrast".
 * **Differences.** macOS `native_window_id` (`windowNumber`) is `0` until the window is first
   shown. `cursor_screen_point` fails on Wayland, which has no global pointer query, so callers
@@ -67,31 +67,31 @@ documented no-op.
 
 * **Semantics.** Create, show, hide, close and destroy windows, and run the event loop.
   `close_window` goes through the same close handshake on every platform, so
-  `bind_window_before_close` can ask before the window closes, with a time limit.
+  `Window::bind_before_close` can ask before the window closes, with a time limit.
 * **Error mode.** `Result<>` for create, show, hide and focus. Close, destroy and the pump
-  are `void` or `bool`. `window_has_input_focus` is a `bool` and never answers `true`
+  are `void` or `bool`. `Window::has_input_focus` is a `bool` and never answers `true`
   without knowing.
-* **Differences.** macOS and Linux ignore `start_maximized` inside `create_window`; the
+* **Differences.** macOS and Linux ignore `start_maximized` inside `Window::create`; the
   shared code maximizes the window when it is first shown.
-* **Capability.** `window_has_input_focus` ↔ `InputFocusQuery`.
+* **Capability.** `Window::has_input_focus` ↔ `InputFocusQuery`.
 
 ### 2.3 Window state and geometry — `universal`, one run-time gate
 
-`get_window_placement`, `set_window_position` / `_size`, `start_window_drag`,
+`Window::placement`, `Window::set_position` / `_size`, `start_window_drag`,
 `minimize` / `maximize` / `unmaximize` / `toggle_maximize` / `is_maximized`,
-`move_window_top`, `window_is_fullscreen` / `set_fullscreen`,
+`Window::move_to_top`, `window_is_fullscreen` / `set_fullscreen`,
 `sync_window_frame_from_native`.
 
-* **Semantics.** `get_window_placement` reads the restore bounds and maximized state together
+* **Semantics.** `Window::placement` reads the restore bounds and maximized state together
   (like Win32 `GetWindowPlacement`), so the result can be saved and passed back through
-  `WindowCreateOptions`.
+  `WindowOptions`.
 * **Error mode.** `Result<>` where the OS call can fail (position, size, fullscreen,
   placement). State toggles are `void`; `is_maximized` and `is_fullscreen` are `bool`. On
   macOS `set_fullscreen` reports a failed Space transition.
 * **Differences.** On Linux, maximize and unmaximize wait up to one second for the window
-  state to change. `move_window_top` on Linux is `gtk_window_present()`, which a Wayland
+  state to change. `Window::move_to_top` on Linux is `gtk_window_present()`, which a Wayland
   compositor may ignore; the call is `void`, so check `supports(WindowRaise)`.
-* **Capability.** `move_window_top` ↔ `WindowRaise`.
+* **Capability.** `Window::move_to_top` ↔ `WindowRaise`.
 
 ### 2.4 Frame and title bar — mixed
 
@@ -111,10 +111,10 @@ title-bar webview, `layout_webviews`, `set_popup_titlebar_defaults` /
 
 ### 2.5 Handles of windows — `universal`
 
-* **Semantics.** A `Window` is a number that `create_window` gives out once. It can be copied and
+* **Semantics.** A `Window` is a number that `Window::create` gives out once. It can be copied and
   kept, also in callbacks. The state behind it is found by that number (`window_ptr`), on the main
   thread only.
-* **Error mode.** After `destroy_window`, and for an empty `Window`, functions that return a
+* **Error mode.** After `Window::destroy`, and for an empty `Window`, functions that return a
   `Result<>` fail with `Window is null`, and the others do nothing.
 * **Callbacks of the system.** They get the number as their argument (`window_to_argument`), never
   the address of the state. One that comes after the window is gone finds nothing.
@@ -324,6 +324,6 @@ title and size, file drops and binary data. Where `supports(BinaryPostTransport)
 drop-capture script is installed and stops a page-level drop. Configure with
 `-DLAVISTA_WINDOW_TESTS=ON` to run it under `ctest`.
 
-A real drag from the file manager can't be driven by the tests: `inject_external_file_drop`
+A real drag from the file manager can't be driven by the tests: `Window::inject_file_drop`
 enters the same resolve-and-dispatch path a real drop uses, but skips the OS gesture. Check
 a real drag by hand on each platform after changing drop or drag-out code.

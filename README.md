@@ -68,20 +68,20 @@ using namespace au;
 
 auto run() -> Result<void>
 {
-  LaVista::WindowCreateOptions options;
+  lavista::WindowOptions options;
   options.title = "My App";
   options.spa_bundle_path = "web";  // a folder with index.html, e.g. a Vite or Astro dist/
   options.icon_path = "web/icon.png";
   options.width = 1024;
   options.height = 768;
 
-  AU_TRY_VAR(window, LaVista::create_window(options));
+  AU_TRY_VAR(window, lavista::Window::create(options));
 
   // Sleep until there is something to do; stop when the window closes.
-  while (LaVista::update_window(window))
-    LaVista::wait_for_events(window);
+  while (window.update())
+    window.wait_for_events();
 
-  return LaVista::destroy_window(window);
+  return window.destroy();
 }
 
 auto main() -> int
@@ -113,11 +113,13 @@ The page is plain HTML, CSS and JavaScript, with no build step needed. LaVista s
 
 ### Features
 
-**Windows.** Create, show, hide, move, resize, maximize, minimize and fullscreen windows, and read their placement. `bind_window_before_close` lets the app ask before a window closes. `get_displays` lists the monitors, and `WindowCreateOptions.display_index` picks one.
+**Windows.** Create, show, hide, move, resize, maximize, minimize and fullscreen windows, and read their placement. `Window::bind_before_close` lets the app ask before a window closes. `list_displays` lists the monitors, and `WindowOptions.display_index` picks one.
 
-**Title bar.** By default LaVista draws a title bar with the window's icon, title and controls. `set_window_titlebar` replaces it with your own HTML, and `set_window_drag_strip` lets part of the page drag the window instead.
+**Title bar.** By default LaVista draws a title bar with the window's icon, title and controls. `Window::set_titlebar` replaces it with your own HTML, and `Window::set_drag_strip` lets part of the page drag the window instead.
 
-**C++ and the page.** `bind_window_function` makes a C++ function callable from JavaScript, and `bind_window_event` and `dispatch_window_event` send events both ways. `eval_window_script` runs JavaScript in the page. `post_binary_data` sends raw bytes to the page without encoding them as text, and the [liblavista](JavaScript/liblavista) package receives them there.
+**C++ and the page.** `Window::bind_function` makes a C++ function callable from JavaScript, and `Window::bind_event` and `Window::dispatch_event` send events both ways. `Window::eval_script` runs JavaScript in the page. `Window::post_binary_data` sends raw bytes to the page without encoding them as text, and the [liblavista](JavaScript/liblavista) package receives them there.
+
+**Errors.** What can fail returns an `au::Result`. Its error has a sentence and a status that a program can act on: `Status::NotFound` for a window that was destroyed, `Status::Unsupported` for what a platform does not have.
 
 **Desktop.** File and folder dialogs, dragging files into and out of the window, moving files to the trash, showing a file in Finder or Explorer, opening links in the default browser, and the system's light or dark setting.
 

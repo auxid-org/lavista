@@ -23,7 +23,7 @@
 
 AU_PROFILE(strict);
 
-namespace LaVista::nav_policy
+namespace lavista::nav_policy
 {
   namespace
   {
@@ -169,4 +169,4 @@ namespace LaVista::nav_policy
     }
     return "deny";
   }
-} // namespace LaVista::nav_policy
+} // namespace lavista::nav_policy

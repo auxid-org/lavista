@@ -30,7 +30,7 @@ using namespace au;
 
 namespace
 {
-  namespace li = LaVista::_internal;
+  namespace li = lavista::_internal;
 
   struct PageScriptsBlock final : test::Block
   {
@@ -156,7 +156,7 @@ namespace
 
     auto scripts() -> bool
     {
-      LaVista::WindowDragStripOptions strip;
+      lavista::WindowDragStripOptions strip;
       strip.end_x_percentage = 100.0F;
       strip.end_y_percentage = 12.5F;
       strip.end_x_px = -1;

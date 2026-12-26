@@ -34,7 +34,7 @@ module lavista.internal;
 
 AU_PROFILE(trusted, "reads the bundle that is linked into the program through the Windows API");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   auto load_spa_bundle_into_webview(Window window, webview_t w, const filesystem::Path &index_html,
                                     const filesystem::Path &bundle_dir_abs, const String &spa_query) -> Result<void>
@@ -72,8 +72,8 @@ namespace LaVista::_internal
       vhost_url += (spa_query.c_str()[0] == '?') ? spa_query : (String("?") + spa_query);
     }
     // Navigated later, from the app's event loop (see Window_T::pending_spa_url), so that
-    // functions the app binds after create_window returns exist before the page runs.
+    // functions the app binds after Window::create returns exist before the page runs.
     window_ptr(window)->pending_spa_url = std::move(vhost_url);
     return {};
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

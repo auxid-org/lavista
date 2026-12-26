@@ -49,18 +49,18 @@ namespace
 
     auto escape_empty_and_plain() -> bool
     {
-      return check_eq(LaVista::json_escape_for_string_literal(""), String("\"\""), "empty string") &&
-             check_eq(LaVista::json_escape_for_string_literal("hello, world 123!"), String("\"hello, world 123!\""),
+      return check_eq(lavista::json_escape_for_string_literal(""), String("\"\""), "empty string") &&
+             check_eq(lavista::json_escape_for_string_literal("hello, world 123!"), String("\"hello, world 123!\""),
                       "plain ASCII");
     }
 
     auto escape_quotes_and_backslashes() -> bool
     {
-      return check_eq(LaVista::json_escape_for_string_literal("\"quoted\""), String("\"\\\"quoted\\\"\""),
+      return check_eq(lavista::json_escape_for_string_literal("\"quoted\""), String("\"\\\"quoted\\\"\""),
                       "double quotes") &&
-             check_eq(LaVista::json_escape_for_string_literal("C:\\dir\\file.txt"),
+             check_eq(lavista::json_escape_for_string_literal("C:\\dir\\file.txt"),
                       String("\"C:\\\\dir\\\\file.txt\""), "backslashes") &&
-             check_eq(LaVista::json_escape_for_string_literal("\\\"\\"), String("\"\\\\\\\"\\\\\""),
+             check_eq(lavista::json_escape_for_string_literal("\\\"\\"), String("\"\\\\\\\"\\\\\""),
                       "mixed backslash and quote");
     }
 
@@ -68,11 +68,11 @@ namespace
     {
       String nul_and_low("\x01\x1f");
       nul_and_low = String::format("{}{}", '\0', nul_and_low);
-      return check_eq(LaVista::json_escape_for_string_literal("\b\f\n\r\t"), String("\"\\b\\f\\n\\r\\t\""),
+      return check_eq(lavista::json_escape_for_string_literal("\b\f\n\r\t"), String("\"\\b\\f\\n\\r\\t\""),
                       "named control escapes") &&
-             check_eq(LaVista::json_escape_for_string_literal("\n\t\x01"), String("\"\\n\\t\\u0001\""),
+             check_eq(lavista::json_escape_for_string_literal("\n\t\x01"), String("\"\\n\\t\\u0001\""),
                       "newline tab and 0x01") &&
-             check_eq(LaVista::json_escape_for_string_literal(nul_and_low), String("\"\\u0000\\u0001\\u001f\""),
+             check_eq(lavista::json_escape_for_string_literal(nul_and_low), String("\"\\u0000\\u0001\\u001f\""),
                       "NUL, 0x01, 0x1F use \\u00xx");
     }
 
@@ -82,16 +82,16 @@ namespace
       // (valid RFC 8259 JSON, passed through as raw UTF-8 bytes).
       const char utf8_sample[] = "caf\xc3\xa9 \xf0\x9f\x9a\x80";
       const char line_seps[] = "a\xe2\x80\xa8" "b\xe2\x80\xa9" "c";
-      return check_eq(LaVista::json_escape_for_string_literal(utf8_sample),
+      return check_eq(lavista::json_escape_for_string_literal(utf8_sample),
                       String("\"caf\xc3\xa9 \xf0\x9f\x9a\x80\""), "UTF-8 passthrough") &&
-             check_eq(LaVista::json_escape_for_string_literal(line_seps),
+             check_eq(lavista::json_escape_for_string_literal(line_seps),
                       String("\"a\xe2\x80\xa8" "b\xe2\x80\xa9" "c\""), "U+2028/U+2029 passthrough");
     }
 
     auto encode_string_array() -> bool
     {
       const Vec<String> empty;
-      if (!check_eq(LaVista::json_encode_array(empty), String("[]"), "empty string array"))
+      if (!check_eq(lavista::json_encode_array(empty), String("[]"), "empty string array"))
       {
         return false;
       }
@@ -103,7 +103,7 @@ namespace
           String("line1\nline2"),
           String("\x01"),
       };
-      return check_eq(LaVista::json_encode_array(items),
+      return check_eq(lavista::json_encode_array(items),
                       String("[\"alpha\",\"b\\\"c\",\"d\\\\e\",\"line1\\nline2\",\"\\u0001\"]"),
                       "encoded string array");
     }
@@ -111,7 +111,7 @@ namespace
     auto encode_i32_array() -> bool
     {
       const Vec<i32> empty;
-      if (!check_eq(LaVista::json_encode_array(empty), String("[]"), "empty i32 array"))
+      if (!check_eq(lavista::json_encode_array(empty), String("[]"), "empty i32 array"))
       {
         return false;
       }
@@ -119,20 +119,20 @@ namespace
       const Vec<i32> items = {
           0, 1, -1, 42, -999, std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max(),
       };
-      return check_eq(LaVista::json_encode_array(items), String("[0,1,-1,42,-999,-2147483648,2147483647]"),
+      return check_eq(lavista::json_encode_array(items), String("[0,1,-1,42,-999,-2147483648,2147483647]"),
                       "i32 array with negatives and limits");
     }
 
     auto encode_f32_array() -> bool
     {
       const Vec<f32> empty;
-      if (!check_eq(LaVista::json_encode_array(empty), String("[]"), "empty f32 array"))
+      if (!check_eq(lavista::json_encode_array(empty), String("[]"), "empty f32 array"))
       {
         return false;
       }
 
       const Vec<f32> finite_vals = {0.0f, 1.5f, -2.25f, -0.0f};
-      if (!check_eq(LaVista::json_encode_array(finite_vals), String("[0,1.5,-2.25,-0]"), "finite f32 values"))
+      if (!check_eq(lavista::json_encode_array(finite_vals), String("[0,1.5,-2.25,-0]"), "finite f32 values"))
       {
         return false;
       }
@@ -143,7 +143,7 @@ namespace
           -std::numeric_limits<f32>::infinity(),
           1.0f,
       };
-      return check_eq(LaVista::json_encode_array(non_finite), String("[null,null,null,1]"),
+      return check_eq(lavista::json_encode_array(non_finite), String("[null,null,null,1]"),
                       "NaN and +/-inf encode as null");
     }
   };

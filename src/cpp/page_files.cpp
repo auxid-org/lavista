@@ -46,7 +46,7 @@ module lavista.internal;
 AU_PROFILE(trusted, "calls the webview and the image decoder, which are C libraries, with handles that the platform code "
                     "owns. What the pages say is in page_html.cpp");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -106,7 +106,7 @@ namespace LaVista::_internal
     const String icon = AU_TRY(filesystem::read_file(StringView(icon_path)));
     if (icon.empty())
     {
-      return fail("The icon for the title bar is empty: {}", icon_path);
+      return fail(Status::ParseError, "The icon for the title bar is empty: {}", icon_path);
     }
     return titlebar_html(look, icon, image_mime_of(icon_path));
   }
@@ -123,7 +123,7 @@ namespace LaVista::_internal
     const String file = AU_TRY(filesystem::read_file(StringView(path)));
     if (file.size() > static_cast<usize>(std::numeric_limits<int>::max()))
     {
-      return fail("The window icon '{}' is too large", path);
+      return fail(Status::LimitExceeded, "The window icon '{}' is too large", path);
     }
     int width = 0;
     int height = 0;
@@ -132,7 +132,7 @@ namespace LaVista::_internal
     if (pixels == nullptr)
     {
       const char *const why = stbi_failure_reason();
-      return fail("Failed to decode window icon '{}': {}", path, why != nullptr ? why : "unknown error");
+      return fail(Status::ParseError, "Failed to decode window icon '{}': {}", path, why != nullptr ? why : "unknown error");
     }
     RgbaImage out;
     out.width = width;
@@ -142,9 +142,9 @@ namespace LaVista::_internal
     stbi_image_free(pixels);
     return out;
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal
 
-namespace LaVista::utils
+namespace lavista::utils
 {
   auto load_spa_bundle_file_scheme(Window window, webview_t w, const filesystem::Path &index_html,
                                    const filesystem::Path &bundle_dir_abs, const String &spa_query) -> Result<void>
@@ -156,4 +156,4 @@ namespace LaVista::utils
                                              needs_mark ? String("?") + spa_query : spa_query,
                                              "webview_navigate(spa bundle)", nullptr);
   }
-} // namespace LaVista::utils
+} // namespace lavista::utils

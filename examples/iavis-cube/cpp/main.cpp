@@ -42,7 +42,7 @@ namespace
 {
   // The first element of a binding's JSON argument array when it is a plain number, as the page
   // sends the frame rate. Anything else reads as 0.
-  auto first_number_arg(const String &args) -> i32
+  auto first_number_arg(StringView args) -> i32
   {
     const StringView text = args.trim("[] ");
     i32 value = 0;
@@ -60,33 +60,33 @@ auto run_app(bool shadows) -> Result<void>
   AU_TRY_VAR(exe, env::executable_path());
   const auto spa_dir = exe.parent_path() / "iavis-cube-spa";
 
-  LaVista::WindowCreateOptions win_opts;
+  lavista::WindowOptions win_opts;
   win_opts.title = "IAVis on LaVista";
   win_opts.spa_bundle_path = String(spa_dir.string().c_str());
   win_opts.icon_path = String((spa_dir / "logo-mark.png").string().c_str());
   win_opts.width = 1024;
   win_opts.height = 720;
 
-  AU_TRY_VAR(window, LaVista::create_window(win_opts));
+  AU_TRY_VAR(window, lavista::Window::create(win_opts));
 
   // Page -> C++: the page calls cube_settings() once, before it starts IAVis.
-  AU_TRY_DISCARD(LaVista::bind_window_function(window, "cube_settings", [shadows](const String &) -> String {
+  AU_TRY_DISCARD(window.bind_function("cube_settings", [shadows](StringView) -> String {
     return shadows ? String("{\"shadows\":true}") : String("{\"shadows\":false}");
   }));
 
   // Page -> C++, no reply: about once a second the page sends its frame rate, and the title shows it.
-  AU_TRY_DISCARD(LaVista::bind_window_event(window, "cube_fps", [window](const String &args) {
-    (void) LaVista::set_window_title(window, String::format("IAVis on LaVista  {} fps", first_number_arg(args)));
+  AU_TRY_DISCARD(window.bind_event("cube_fps", [window](StringView args) {
+    (void) window.set_title(String::format("IAVis on LaVista  {} fps", first_number_arg(args)));
   }));
 
   // The page draws with requestAnimationFrame inside the webview, so the host loop can still
   // sleep between events.
-  while (LaVista::update_window(window))
+  while (window.update())
   {
-    LaVista::wait_for_events(window);
+    window.wait_for_events();
   }
 
-  AU_TRY_DISCARD(LaVista::destroy_window(window));
+  AU_TRY_DISCARD(window.destroy());
   return {};
 }
 

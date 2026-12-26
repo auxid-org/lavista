@@ -32,9 +32,9 @@ import lavista.internal;
 
 AU_PROFILE(strict);
 
-namespace LaVista
+namespace lavista
 {
-  auto get_displays() -> Result<Vec<DisplayInfo>>
+  auto list_displays() -> Result<Vec<DisplayInfo>>
   {
     return _internal::platform_get_displays();
   }
@@ -44,7 +44,7 @@ namespace LaVista
     return _internal::platform_cursor_screen_point();
   }
 
-  auto webview_runtime_version() -> String
+  auto webview_version() -> String
   {
     return _internal::platform_webview_runtime_version();
   }
@@ -54,17 +54,17 @@ namespace LaVista
     return _internal::platform_query_color_scheme();
   }
 
-  auto reveal_path_in_file_manager(const String &path) -> Result<void>
+  auto reveal_path_in_file_manager(StringView path) -> Result<void>
   {
     return _internal::platform_reveal_path_in_file_manager(path);
   }
 
-  auto open_external_target(const String &target) -> Result<void>
+  auto open_external_target(StringView target) -> Result<void>
   {
     return _internal::platform_open_external_target(target);
   }
 
-  auto move_to_trash(const String &path) -> Result<void>
+  auto move_to_trash(StringView path) -> Result<void>
   {
     return _internal::platform_move_to_trash(path);
   }
@@ -79,7 +79,7 @@ namespace LaVista
     return _internal::json_string(raw);
   }
 
-  auto json_encode_array(const Vec<String> &items) -> String
+  auto json_encode_array(Span<const String> items) -> String
   {
     String s;
     s.push_back('[');
@@ -95,7 +95,7 @@ namespace LaVista
     return s;
   }
 
-  auto json_encode_array(const Vec<i32> &items) -> String
+  auto json_encode_array(Span<const i32> items) -> String
   {
     String s;
     s.push_back('[');
@@ -111,7 +111,7 @@ namespace LaVista
     return s;
   }
 
-  auto json_encode_array(const Vec<f32> &items) -> String
+  auto json_encode_array(Span<const f32> items) -> String
   {
     String s;
     s.push_back('[');
@@ -134,4 +134,4 @@ namespace LaVista
     s.push_back(']');
     return s;
   }
-} // namespace LaVista
+} // namespace lavista

@@ -4,8 +4,8 @@
 #
 # Packs <dist-dir> into a .lvpack (tools/lvpack.py) and embeds it into <target>
 # as a Windows RCDATA resource or a Linux ELF read-only blob. At runtime the app calls
-# LaVista::load_embedded_bundle() to get a view of it and passes that as
-# WindowCreateOptions::spa_bundle_pack, so the executable ships with no loose
+# lavista::load_embedded_bundle() to get a view of it and passes that as
+# WindowOptions::spa_bundle_pack, so the executable ships with no loose
 # SPA files. Re-packs whenever the dist contents change.
 #
 # Requires Python 3. Windows uses the consuming target's RC language; Linux

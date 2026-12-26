@@ -58,7 +58,7 @@ module lavista.internal;
 
 AU_PROFILE(trusted, "WebView2 is a COM library with raw handles, which calls back on the main thread");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -115,7 +115,7 @@ namespace LaVista::_internal
     }
 
     // A quoted, JSON-escaped string literal for embedding in a webview_eval script. Local copy
-    // of LaVista::json_escape_for_string_literal (that lives in the `lavista` module, which this
+    // of lavista::json_escape_for_string_literal (that lives in the `lavista` module, which this
     // `lavista.internal` unit does not import). Keep in sync with internal.cpp.
     auto win64_json_escape(const String &raw) -> String
     {
@@ -426,7 +426,7 @@ namespace LaVista::_internal
       }
     }
 
-    // Sets the centred text of a popup's host title bar (mirrors set_window_title's eval on the
+    // Sets the centred text of a popup's host title bar (mirrors Window::set_title's eval on the
     // main window). Assigned via textContent so the title can't inject markup.
     auto set_popup_titlebar_title(webview_t titlebar, const wchar_t *title_w) -> void
     {
@@ -1499,7 +1499,7 @@ namespace LaVista::_internal
         ::CoTaskMemFree(msg);
 
         // Read the posted File objects' real OS paths (ICoreWebView2File::get_Path; files + folders).
-        std::vector<std::wstring> paths;
+        Vec<String> paths;
         ICoreWebView2WebMessageReceivedEventArgs2 *args2 = nullptr;
         if (SUCCEEDED(args->QueryInterface(IID_ICoreWebView2WebMessageReceivedEventArgs2,
                                            reinterpret_cast<void **>(&args2))) &&
@@ -1521,7 +1521,7 @@ namespace LaVista::_internal
                 LPWSTR path = nullptr;
                 if (SUCCEEDED(file->get_Path(&path)) && path != nullptr && path[0] != L'\0')
                 {
-                  paths.emplace_back(path);
+                  paths.push_back(win64_utf16_to_utf8(path));
                 }
                 if (path != nullptr) { ::CoTaskMemFree(path); }
                 file->Release();
@@ -1534,7 +1534,7 @@ namespace LaVista::_internal
         }
 
         // Resolve host-side (the app's resolver) and dispatch to the renderer as a
-        // lavista-external-drop event at (x,y). The test injection (inject_external_file_drop)
+        // lavista-external-drop event at (x,y). The test injection (Window::inject_file_drop)
         // enters this SAME shared tail, so tests exercise the identical resolver + dispatch, only skipping the DOM->get_Path hop.
         (void) resolve_and_dispatch_external_drop(webview_, x, y, paths);
         return S_OK;
@@ -1554,13 +1554,12 @@ namespace LaVista::_internal
     }
   } // namespace
 
-  auto set_external_drop_resolver(ExternalFileDropResolver resolver) -> void
+  auto set_external_drop_resolver(Option<ExternalFileDropResolver> resolver) -> void
   {
     g_external_file_drop_resolver = std::move(resolver);
   }
 
-  auto resolve_and_dispatch_external_drop(webview_t w, unsigned x, unsigned y,
-                                          const std::vector<std::wstring> &paths) -> std::string
+  auto resolve_and_dispatch_external_drop(webview_t w, u32 x, u32 y, Span<const String> paths) -> String
   {
     if (paths.empty() || w == nullptr) { return {}; }
     if (!g_external_file_drop_resolver)
@@ -1572,10 +1571,10 @@ namespace LaVista::_internal
     char win_id[40];
     std::snprintf(win_id, sizeof(win_id), "win-%llx",
                   static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(w)));
-    const std::string payload = (*g_external_file_drop_resolver)(win_id, x, y, paths);
+    const String payload = (*g_external_file_drop_resolver)(win_id, x, y, paths);
     if (payload.empty()) { return {}; } // resolver rejected / host-bug guard (already logged there)
 
-    const String pct = win64_percent_encode(String(payload.c_str()));
+    const String pct = win64_percent_encode(payload);
     String js = String("try{window.dispatchEvent(new CustomEvent('lavista-external-drop',{detail:decodeURIComponent('");
     js += pct;
     js += "')}));}catch(e){}";
@@ -1811,31 +1810,31 @@ namespace LaVista::_internal
   {
     if (w == nullptr)
     {
-      return fail("WebView is null");
+      return fail(Status::InvalidState, "WebView is null");
     }
     void *const raw = webview_get_native_handle(w, WEBVIEW_NATIVE_HANDLE_KIND_BROWSER_CONTROLLER);
     if (raw == nullptr)
     {
-      return fail("WebView2 controller handle unavailable");
+      return fail(Status::InvalidState, "WebView2 controller handle unavailable");
     }
     auto *const controller = static_cast<ICoreWebView2Controller *>(raw);
     ICoreWebView2 *core = nullptr;
     if (FAILED(controller->get_CoreWebView2(&core)) || core == nullptr)
     {
-      return fail("get_CoreWebView2 failed");
+      return fail(Status::Failed, "get_CoreWebView2 failed");
     }
     ICoreWebView2_3 *core3 = nullptr;
     if (FAILED(core->QueryInterface(IID_ICoreWebView2_3, reinterpret_cast<void **>(&core3))) || core3 == nullptr)
     {
       core->Release();
-      return fail("ICoreWebView2_3 is not available; update the WebView2 runtime");
+      return fail(Status::Unsupported, "ICoreWebView2_3 is not available; update the WebView2 runtime");
     }
     const std::wstring folder = bundle_dir_abs.lexically_normal().wstring();
     if (folder.size() >= static_cast<size_t>(MAX_PATH))
     {
       core3->Release();
       core->Release();
-      return fail("SPA bundle path is too long (MAX_PATH)");
+      return fail(Status::InvalidArgument, "SPA bundle path is too long (MAX_PATH)");
     }
     const HRESULT hr = core3->SetVirtualHostNameToFolderMapping(SPA_VIRTUAL_HOST_NAME_W, folder.c_str(),
                                                                 COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY);
@@ -1843,7 +1842,7 @@ namespace LaVista::_internal
     core->Release();
     if (FAILED(hr))
     {
-      return fail("SetVirtualHostNameToFolderMapping failed (HRESULT 0x{:X})", static_cast<unsigned long>(hr));
+      return fail(Status::Failed, "SetVirtualHostNameToFolderMapping failed (HRESULT 0x{:X})", static_cast<unsigned long>(hr));
     }
     g_spa_bundle_folder = folder; // popups map the same host (see open_webview2_popup)
     return {};
@@ -2336,7 +2335,7 @@ namespace LaVista::_internal
     {
       if (core == nullptr)
       {
-        return fail("core webview is null");
+        return fail(Status::InvalidState, "core webview is null");
       }
       // ICoreWebView2_22 carries the source-kinds-aware filter. Without it the
       // runtime is too old to intercept worker fetches — fail loudly.
@@ -2344,7 +2343,7 @@ namespace LaVista::_internal
       if (FAILED(core->QueryInterface(IID_ICoreWebView2_22, reinterpret_cast<void **>(&core22))) ||
           core22 == nullptr)
       {
-        return fail("ICoreWebView2_22 unavailable; runtime too old for worker-aware "
+        return fail(Status::Unsupported, "ICoreWebView2_22 unavailable; runtime too old for worker-aware "
                     "WebResourceRequested (need Edge WebView2 >= 118)");
       }
       const std::wstring filter = std::wstring(L"https://") + SPA_VIRTUAL_HOST_NAME_W + L"/*";
@@ -2354,7 +2353,7 @@ namespace LaVista::_internal
       core22->Release();
       if (FAILED(hr))
       {
-        return fail("AddWebResourceRequestedFilterWithRequestSourceKinds failed (0x{:X})",
+        return fail(Status::Failed, "AddWebResourceRequestedFilterWithRequestSourceKinds failed (0x{:X})",
                     static_cast<unsigned long>(hr));
       }
       auto *handler = new SpaResourceHandler(std::move(disk_root));
@@ -2363,7 +2362,7 @@ namespace LaVista::_internal
       handler->Release(); // core holds its own ref
       if (FAILED(hr2))
       {
-        return fail("add_WebResourceRequested failed (0x{:X})", static_cast<unsigned long>(hr2));
+        return fail(Status::Failed, "add_WebResourceRequested failed (0x{:X})", static_cast<unsigned long>(hr2));
       }
 
       /* Same webview, one more thing to silence: the download UI. The drag-out lane
@@ -2388,18 +2387,18 @@ namespace LaVista::_internal
     {
       if (w == nullptr)
       {
-        return fail("WebView is null");
+        return fail(Status::InvalidState, "WebView is null");
       }
       void *const raw = webview_get_native_handle(w, WEBVIEW_NATIVE_HANDLE_KIND_BROWSER_CONTROLLER);
       if (raw == nullptr)
       {
-        return fail("WebView2 controller handle unavailable");
+        return fail(Status::InvalidState, "WebView2 controller handle unavailable");
       }
       auto *const controller = static_cast<ICoreWebView2Controller *>(raw);
       ICoreWebView2 *core = nullptr;
       if (FAILED(controller->get_CoreWebView2(&core)) || core == nullptr)
       {
-        return fail("get_CoreWebView2 failed");
+        return fail(Status::Failed, "get_CoreWebView2 failed");
       }
       auto r = register_spa_handler_on_core(core, std::move(disk_root));
       core->Release();
@@ -2491,7 +2490,7 @@ namespace LaVista::_internal
   // SPA-visible base directory -- fail loudly, matching honest absence (docs/CONTRACT.md 2.7).
   auto platform_drag_stage_dir() -> Result<String>
   {
-    return fail("drag stage dir is a linux-only lane (win64 stages into the WebView2 drag route)");
+    return fail(Status::Unsupported, "drag stage dir is a linux-only lane (win64 stages into the WebView2 drag route)");
   }
 
   auto platform_load_embedded_bundle() -> Result<BundlePackView>
@@ -2505,18 +2504,18 @@ namespace LaVista::_internal
     const HRSRC res = FindResourceW(mod, L"LAVISTA_BUNDLE", MAKEINTRESOURCEW(10));
     if (res == nullptr)
     {
-      return fail("no embedded LAVISTA_BUNDLE resource (dev build serves the SPA from disk)");
+      return fail(Status::NotFound, "no embedded LAVISTA_BUNDLE resource (dev build serves the SPA from disk)");
     }
     const DWORD size = SizeofResource(mod, res);
     const HGLOBAL loaded = LoadResource(mod, res);
     if (loaded == nullptr || size == 0)
     {
-      return fail("LAVISTA_BUNDLE resource is empty or failed to load");
+      return fail(Status::Failed, "LAVISTA_BUNDLE resource is empty or failed to load");
     }
     const void *const ptr = LockResource(loaded);
     if (ptr == nullptr)
     {
-      return fail("LockResource(LAVISTA_BUNDLE) failed");
+      return fail(Status::Failed, "LockResource(LAVISTA_BUNDLE) failed");
     }
     return BundlePackView{Span<const u8>(static_cast<const u8 *>(ptr), static_cast<usize>(size))};
   }
@@ -2638,4 +2637,4 @@ namespace LaVista::_internal
     FreeLibrary(loader);
     return out;
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

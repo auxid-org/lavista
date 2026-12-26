@@ -32,7 +32,7 @@ module lavista.internal;
 
 AU_PROFILE(strict);
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -590,4 +590,4 @@ namespace LaVista::_internal
                                                   : ConsoleLevel::Info,
                        .text = redact_secrets(line.substr(tab + 1))};
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

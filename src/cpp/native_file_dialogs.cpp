@@ -34,7 +34,7 @@ module lavista.internal;
 
 AU_PROFILE(trusted, "wraps Native File Dialog, a C library, and each step says why it is right");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -253,4 +253,4 @@ namespace LaVista::_internal
 #endif
     return Option<Vec<String>>(std::move(paths));
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

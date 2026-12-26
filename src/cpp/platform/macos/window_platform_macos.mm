@@ -607,17 +607,17 @@ extern "C" bool lavista_macos_move_to_trash(const char *path)
   std::snprintf(origin, sizeof(origin), "http://127.0.0.1:%u", static_cast<unsigned>(port));
   const char *abs = url.absoluteString.UTF8String;
   const std::string_view url_view = abs != nullptr ? std::string_view(abs) : std::string_view();
-  const LaVista::nav_policy::Context ctx{std::string_view(origin)};
-  switch (LaVista::nav_policy::decide(ctx, LaVista::nav_policy::NavKind::TopLevel, url_view))
+  const lavista::nav_policy::Context ctx{std::string_view(origin)};
+  switch (lavista::nav_policy::decide(ctx, lavista::nav_policy::NavKind::TopLevel, url_view))
   {
-  case LaVista::nav_policy::Verdict::OpenOsBrowser:
+  case lavista::nav_policy::Verdict::OpenOsBrowser:
     [NSWorkspace.sharedWorkspace openURL:url];
     decisionHandler(WKNavigationActionPolicyCancel);
     return;
-  case LaVista::nav_policy::Verdict::Deny:
+  case lavista::nav_policy::Verdict::Deny:
     decisionHandler(WKNavigationActionPolicyCancel);
     return;
-  case LaVista::nav_policy::Verdict::AllowInPlace:
+  case lavista::nav_policy::Verdict::AllowInPlace:
   default:
     decisionHandler(WKNavigationActionPolicyAllow);
     return;

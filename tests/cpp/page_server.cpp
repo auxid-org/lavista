@@ -27,7 +27,7 @@ using namespace au;
 
 namespace
 {
-  namespace li = LaVista::_internal;
+  namespace li = lavista::_internal;
 
   struct PageServerBlock final : test::Block
   {

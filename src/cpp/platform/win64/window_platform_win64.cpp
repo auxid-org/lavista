@@ -56,7 +56,7 @@ module lavista.internal;
 
 AU_PROFILE(trusted, "the Windows API and COM have raw handles, and call back on the main thread");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -701,7 +701,7 @@ namespace LaVista::_internal
           // Vetoable-close handshake: if the host bound a before-close callback and the
           // close has not been confirmed yet, defer destruction. Run the callback once
           // (it kicks off the SPA's async shutdown) and swallow the message; the window
-          // is torn down later via `confirm_window_close` or the `update_window` watchdog.
+          // is torn down later via `Window::confirm_close` or the `Window::update` watchdog.
           if (is_open(state))
           {
             auto *const win = window_ptr(state);
@@ -718,8 +718,8 @@ namespace LaVista::_internal
           }
           // Keep the native window and both webview engines alive until the
           // shared binding teardown barrier has drained queued invocations and
-          // replies. update_window() reports false after that barrier, and the
-          // host then enters destroy_window() for the actual native teardown.
+          // replies. Window::update() reports false after that barrier, and the
+          // host then enters Window::destroy() for the actual native teardown.
           if (is_open(state))
           {
             auto *const win = window_ptr(state);
@@ -782,7 +782,7 @@ namespace LaVista::_internal
 
       if (RegisterClassExW(&wc) == 0)
       {
-        return fail("RegisterClassExW() failed");
+        return fail(Status::Failed, "RegisterClassExW() failed");
       }
 
       registered = true;
@@ -827,7 +827,7 @@ namespace LaVista::_internal
     // way a WS_POPUP window does. The native caption is removed in WM_NCCALCSIZE so our custom
     // title bar shows instead, while the sizing frame is kept for edge/corner resizing.
     //
-    // start_maximized is applied AFTER webview setup by create_window (via
+    // start_maximized is applied AFTER webview setup by Window::create (via
     // platform_toggle_maximize_window), NOT via an initial WS_MAXIMIZE here: the custom
     // NCCALCSIZE frame does not honor a create-time WS_MAXIMIZE, and maximizing once the
     // webview exists fires a WM_SIZE that re-lays out the content to the maximized client
@@ -840,7 +840,7 @@ namespace LaVista::_internal
                         static_cast<int>(height), nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (hwnd == nullptr)
     {
-      return fail("CreateWindowExW() failed");
+      return fail(Status::Failed, "CreateWindowExW() failed");
     }
 
     // Extending the frame a single pixel into the client lets DWM render the window's drop shadow
@@ -874,7 +874,7 @@ namespace LaVista::_internal
           DestroyIcon(bg);
         }
         DestroyWindow(hwnd);
-        return fail("Failed to build window icon (CreateIconIndirect)");
+        return fail(Status::Failed, "Failed to build window icon (CreateIconIndirect)");
       }
       (void) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(sm));
       (void) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(bg));
@@ -914,7 +914,7 @@ namespace LaVista::_internal
       }
       DestroyWindow(hwnd);
       state.platform.hwnd = nullptr;
-      return fail("webview_create() failed");
+      return fail(Status::Failed, "webview_create() failed");
     }
 
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(window_to_argument(state.handle)));
@@ -960,7 +960,7 @@ namespace LaVista::_internal
   {
     if (window_ptr(window)->platform.hwnd == nullptr || !IsWindow(window_ptr(window)->platform.hwnd))
     {
-      return fail("Native window is unavailable");
+      return fail(Status::InvalidState, "Native window is unavailable");
     }
     if (window_ptr(window)->present_restore_bounds_valid)
     {
@@ -984,7 +984,7 @@ namespace LaVista::_internal
   {
     if (window_ptr(window)->platform.hwnd == nullptr || !IsWindow(window_ptr(window)->platform.hwnd))
     {
-      return fail("Native window is unavailable");
+      return fail(Status::InvalidState, "Native window is unavailable");
     }
     ShowWindow(window_ptr(window)->platform.hwnd, SW_HIDE);
     return {};
@@ -996,13 +996,13 @@ namespace LaVista::_internal
         webview_get_native_handle(window_ptr(window)->webview, WEBVIEW_NATIVE_HANDLE_KIND_BROWSER_CONTROLLER);
     if (raw == nullptr)
     {
-      return fail("WebView2 browser controller is unavailable");
+      return fail(Status::InvalidState, "WebView2 browser controller is unavailable");
     }
     const HRESULT result =
         static_cast<ICoreWebView2Controller *>(raw)->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
     if (FAILED(result))
     {
-      return fail("ICoreWebView2Controller::MoveFocus failed with HRESULT {}", static_cast<unsigned long>(result));
+      return fail(Status::Failed, "ICoreWebView2Controller::MoveFocus failed with HRESULT {}", static_cast<unsigned long>(result));
     }
     return {};
   }
@@ -1166,13 +1166,13 @@ namespace LaVista::_internal
   {
     if (path.empty())
     {
-      return fail("reveal-in-file-manager: empty path");
+      return fail(Status::InvalidArgument, "reveal-in-file-manager: empty path");
     }
     // UTF-8 (from the webview) -> UTF-16 for the Win32 shell API.
     const int wlen = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
     if (wlen <= 0)
     {
-      return fail("reveal-in-file-manager: path is not valid UTF-8");
+      return fail(Status::InvalidArgument, "reveal-in-file-manager: path is not valid UTF-8");
     }
     std::wstring wpath(static_cast<usize>(wlen), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), wlen);
@@ -1195,19 +1195,19 @@ namespace LaVista::_internal
     {
       return {};
     }
-    return fail("reveal-in-file-manager: Explorer could not open the containing folder");
+    return fail(Status::Failed, "reveal-in-file-manager: Explorer could not open the containing folder");
   }
 
   auto platform_open_external_target(const String &target) -> Result<void>
   {
     if (target.empty())
     {
-      return fail("open-external: empty target");
+      return fail(Status::InvalidArgument, "open-external: empty target");
     }
     const int wlen = MultiByteToWideChar(CP_UTF8, 0, target.c_str(), -1, nullptr, 0);
     if (wlen <= 0)
     {
-      return fail("open-external: target is not valid UTF-8");
+      return fail(Status::InvalidArgument, "open-external: target is not valid UTF-8");
     }
     std::wstring wtarget(static_cast<usize>(wlen), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, target.c_str(), -1, wtarget.data(), wlen);
@@ -1220,19 +1220,19 @@ namespace LaVista::_internal
     {
       return {};
     }
-    return fail("open-external: no OS default handler accepted the target");
+    return fail(Status::Failed, "open-external: no OS default handler accepted the target");
   }
 
   auto platform_move_to_trash(const String &path) -> Result<void>
   {
     if (path.empty())
     {
-      return fail("move-to-trash: empty path");
+      return fail(Status::InvalidArgument, "move-to-trash: empty path");
     }
     const int wlen = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
     if (wlen <= 0)
     {
-      return fail("move-to-trash: path is not valid UTF-8");
+      return fail(Status::InvalidArgument, "move-to-trash: path is not valid UTF-8");
     }
     std::wstring wpath(static_cast<usize>(wlen) + 1, L'\0'); // extra NUL for the double terminator
     MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), wlen);
@@ -1251,7 +1251,7 @@ namespace LaVista::_internal
     {
       return {};
     }
-    return fail("move-to-trash: the Recycle Bin operation was refused");
+    return fail(Status::Failed, "move-to-trash: the Recycle Bin operation was refused");
   }
 
   auto platform_wait_events(Window window, u32 timeout_ms) -> void
@@ -1264,7 +1264,7 @@ namespace LaVista::_internal
     // loop idles at ~0% CPU instead of busy-spinning PeekMessage. MWMO_INPUTAVAILABLE
     // makes this return immediately if a message slipped into the queue between the
     // pump and here, so no wake-up is missed. The timeout bounds the block so
-    // timeout-driven work in update_window (the close watchdog) still runs at idle.
+    // timeout-driven work in Window::update (the close watchdog) still runs at idle.
     MsgWaitForMultipleObjectsEx(0, nullptr, static_cast<DWORD>(timeout_ms), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
   }
 
@@ -1288,7 +1288,7 @@ namespace LaVista::_internal
     HWND hwnd = window_ptr(window)->platform.hwnd;
     if (hwnd == nullptr || !IsWindow(hwnd))
     {
-      return fail("Native window handle is not valid");
+      return fail(Status::InvalidState, "Native window handle is not valid");
     }
 
     // WINDOWPLACEMENT gives the restore ("normal") bounds AND the show state atomically, so the
@@ -1297,7 +1297,7 @@ namespace LaVista::_internal
     wp.length = sizeof(wp);
     if (!GetWindowPlacement(hwnd, &wp))
     {
-      return fail("GetWindowPlacement() failed");
+      return fail(Status::Failed, "GetWindowPlacement() failed");
     }
 
     const bool maximized = (wp.showCmd == SW_SHOWMAXIMIZED) || (IsZoomed(hwnd) != FALSE);
@@ -1328,19 +1328,19 @@ namespace LaVista::_internal
   {
     if (window_ptr(window)->platform.hwnd == nullptr || !IsWindow(window_ptr(window)->platform.hwnd))
     {
-      return fail("Native window handle is not valid");
+      return fail(Status::InvalidState, "Native window handle is not valid");
     }
 
     RECT r{};
     if (!GetWindowRect(window_ptr(window)->platform.hwnd, &r))
     {
-      return fail("GetWindowRect() failed");
+      return fail(Status::Failed, "GetWindowRect() failed");
     }
     const int width = r.right - r.left;
     const int height = r.bottom - r.top;
     if (!SetWindowPos(window_ptr(window)->platform.hwnd, nullptr, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER))
     {
-      return fail("SetWindowPos() failed");
+      return fail(Status::Failed, "SetWindowPos() failed");
     }
     return {};
   }
@@ -1349,13 +1349,13 @@ namespace LaVista::_internal
   {
     if (window_ptr(window)->platform.hwnd == nullptr || !IsWindow(window_ptr(window)->platform.hwnd))
     {
-      return fail("Native window handle is not valid");
+      return fail(Status::InvalidState, "Native window handle is not valid");
     }
     /* Resize the frame once at full dimensions; children are positioned in platform_layout_webviews only. */
     if (SetWindowPos(window_ptr(window)->platform.hwnd, nullptr, 0, 0, static_cast<int>(width),
                      static_cast<int>(height), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) == FALSE)
     {
-      return fail("SetWindowPos() failed");
+      return fail(Status::Failed, "SetWindowPos() failed");
     }
     platform_layout_webviews(window);
     return {};
@@ -1369,12 +1369,12 @@ namespace LaVista::_internal
     }
     if (window_ptr(window)->platform.hwnd == nullptr || !IsWindow(window_ptr(window)->platform.hwnd))
     {
-      return fail("Native window handle is not valid");
+      return fail(Status::InvalidState, "Native window handle is not valid");
     }
     window_ptr(window)->titlebar_webview = webview_create(0, window_ptr(window)->platform.hwnd);
     if (window_ptr(window)->titlebar_webview == nullptr)
     {
-      return fail("titlebar webview_create() failed");
+      return fail(Status::Failed, "titlebar webview_create() failed");
     }
     apply_webview2_default_background(window_ptr(window)->titlebar_webview);
     apply_webview2_no_external_drop(window_ptr(window)->titlebar_webview); // S5 C4-carry
@@ -1531,7 +1531,7 @@ namespace LaVista::_internal
     const HWND hwnd = win64_hwnd(window);
     if (hwnd == nullptr)
     {
-      return fail("window has no native handle");
+      return fail(Status::InvalidState, "window has no native handle");
     }
     const bool is_fs = g_fullscreen_saved.count(hwnd) != 0;
     if (fullscreen == is_fs)
@@ -1545,13 +1545,13 @@ namespace LaVista::_internal
       saved.placement.length = sizeof(WINDOWPLACEMENT);
       if (GetWindowPlacement(hwnd, &saved.placement) == FALSE)
       {
-        return fail("GetWindowPlacement failed");
+        return fail(Status::Failed, "GetWindowPlacement failed");
       }
       MONITORINFO mi{};
       mi.cbSize = sizeof(mi);
       if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi) == FALSE)
       {
-        return fail("GetMonitorInfo failed");
+        return fail(Status::Failed, "GetMonitorInfo failed");
       }
       SetWindowLongW(hwnd, GWL_STYLE, saved.style & ~static_cast<LONG>(WS_OVERLAPPEDWINDOW));
       SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
@@ -1735,36 +1735,36 @@ namespace LaVista::_internal
       SetWindowPos(hwnd, nullptr, 0, 0, w, h, nudge_flags);
     }
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   auto platform_post_binary_data(Window window, const Span<const u8> &buffer) -> Result<String>
   {
     if (!is_open(window) || window_ptr(window)->webview == nullptr)
     {
-      return fail("Window or webview is null");
+      return fail(Status::InvalidState, "Window or webview is null");
     }
 
     void *const raw =
         webview_get_native_handle(window_ptr(window)->webview, WEBVIEW_NATIVE_HANDLE_KIND_BROWSER_CONTROLLER);
     if (raw == nullptr)
     {
-      return fail("WebView2 controller handle unavailable");
+      return fail(Status::InvalidState, "WebView2 controller handle unavailable");
     }
 
     auto *const controller = static_cast<ICoreWebView2Controller *>(raw);
     ICoreWebView2 *core = nullptr;
     if (FAILED(controller->get_CoreWebView2(&core)) || core == nullptr)
     {
-      return fail("get_CoreWebView2 failed");
+      return fail(Status::Failed, "get_CoreWebView2 failed");
     }
 
     ICoreWebView2_17 *core17 = nullptr;
     if (FAILED(core->QueryInterface(IID_ICoreWebView2_17, reinterpret_cast<void **>(&core17))) || core17 == nullptr)
     {
       core->Release();
-      return fail("ICoreWebView2_17 is not available; update the WebView2 runtime");
+      return fail(Status::Unsupported, "ICoreWebView2_17 is not available; update the WebView2 runtime");
     }
 
     ICoreWebView2_2 *core2 = nullptr;
@@ -1772,7 +1772,7 @@ namespace LaVista::_internal
     {
       core17->Release();
       core->Release();
-      return fail("ICoreWebView2_2 is not available");
+      return fail(Status::Unsupported, "ICoreWebView2_2 is not available");
     }
 
     ICoreWebView2Environment *env = nullptr;
@@ -1781,7 +1781,7 @@ namespace LaVista::_internal
       core2->Release();
       core17->Release();
       core->Release();
-      return fail("get_Environment failed");
+      return fail(Status::Failed, "get_Environment failed");
     }
 
     ICoreWebView2Environment12 *env12 = nullptr;
@@ -1792,7 +1792,7 @@ namespace LaVista::_internal
       core2->Release();
       core17->Release();
       core->Release();
-      return fail("ICoreWebView2Environment12 is not available; update the WebView2 runtime");
+      return fail(Status::Unsupported, "ICoreWebView2Environment12 is not available; update the WebView2 runtime");
     }
 
     ICoreWebView2SharedBuffer *shared_buffer = nullptr;
@@ -1803,7 +1803,7 @@ namespace LaVista::_internal
       core2->Release();
       core17->Release();
       core->Release();
-      return fail("CreateSharedBuffer failed");
+      return fail(Status::Failed, "CreateSharedBuffer failed");
     }
 
     BYTE *data = nullptr;
@@ -1815,7 +1815,7 @@ namespace LaVista::_internal
       core2->Release();
       core17->Release();
       core->Release();
-      return fail("get_Buffer failed");
+      return fail(Status::Failed, "get_Buffer failed");
     }
 
     std::memcpy(data, buffer.data(), buffer.size());
@@ -1828,7 +1828,7 @@ namespace LaVista::_internal
       core2->Release();
       core17->Release();
       core->Release();
-      return fail("PostSharedBufferToScript failed");
+      return fail(Status::Failed, "PostSharedBufferToScript failed");
     }
 
     shared_buffer->Release();
@@ -1851,12 +1851,12 @@ namespace LaVista::_internal
   {
     if (!is_open(window))
     {
-      return fail("Window is null");
+      return fail(Status::NotFound, "the window does not exist anymore");
     }
     HWND const hwnd = window_ptr(window)->platform.hwnd;
     if (hwnd == nullptr)
     {
-      return fail("window has no native handle");
+      return fail(Status::InvalidState, "window has no native handle");
     }
 
     Vec<std::wstring> paths;
@@ -1897,14 +1897,14 @@ namespace LaVista::_internal
 
     if (paths.empty())
     {
-      return fail("no existing on-disk paths to drag");
+      return fail(Status::NotFound, "no existing on-disk paths to drag");
     }
 
     {
       const std::lock_guard<std::mutex> lock(g_file_drag_mutex);
       if (g_file_drag_running)
       {
-        return fail("a native drag is already in progress");
+        return fail(Status::InvalidState, "a native drag is already in progress");
       }
       g_pending_file_drag = std::move(paths);
     }
@@ -1915,7 +1915,7 @@ namespace LaVista::_internal
     {
       const std::lock_guard<std::mutex> lock(g_file_drag_mutex);
       g_pending_file_drag.clear();
-      return fail("PostMessage(WM_LAVISTA_BEGIN_FILE_DRAG) failed");
+      return fail(Status::Failed, "PostMessage(WM_LAVISTA_BEGIN_FILE_DRAG) failed");
     }
     return {};
   }
@@ -1924,7 +1924,7 @@ namespace LaVista::_internal
   {
     if (!is_open(window))
     {
-      return fail("Window is null");
+      return fail(Status::NotFound, "the window does not exist anymore");
     }
     HWND const hwnd = window_ptr(window)->platform.hwnd;
 
@@ -1932,20 +1932,20 @@ namespace LaVista::_internal
     const int wlen = src_len > 0 ? MultiByteToWideChar(CP_UTF8, 0, utf8.data(), src_len, nullptr, 0) : 0;
     if (src_len > 0 && wlen <= 0)
     {
-      return fail("Failed to convert clipboard text to UTF-16");
+      return fail(Status::Failed, "Failed to convert clipboard text to UTF-16");
     }
 
     // CF_UNICODETEXT wants a NUL-terminated UTF-16 buffer in a moveable global.
     HGLOBAL const hmem = GlobalAlloc(GMEM_MOVEABLE, static_cast<SIZE_T>(wlen + 1) * sizeof(wchar_t));
     if (hmem == nullptr)
     {
-      return fail("GlobalAlloc for clipboard failed");
+      return fail(Status::Failed, "GlobalAlloc for clipboard failed");
     }
     auto *const dst = static_cast<wchar_t *>(GlobalLock(hmem));
     if (dst == nullptr)
     {
       GlobalFree(hmem);
-      return fail("GlobalLock for clipboard failed");
+      return fail(Status::Failed, "GlobalLock for clipboard failed");
     }
     if (wlen > 0)
     {
@@ -1957,14 +1957,14 @@ namespace LaVista::_internal
     if (OpenClipboard(hwnd) == 0)
     {
       GlobalFree(hmem);
-      return fail("OpenClipboard failed");
+      return fail(Status::Failed, "OpenClipboard failed");
     }
     EmptyClipboard();
     if (SetClipboardData(CF_UNICODETEXT, hmem) == nullptr)
     {
       CloseClipboard();
       GlobalFree(hmem); // ownership only transfers to the system on success
-      return fail("SetClipboardData failed");
+      return fail(Status::Failed, "SetClipboardData failed");
     }
     CloseClipboard();
     return {};
@@ -1975,7 +1975,7 @@ namespace LaVista::_internal
     out_utf8.clear();
     if (!is_open(window))
     {
-      return fail("Window is null");
+      return fail(Status::NotFound, "the window does not exist anymore");
     }
     HWND const hwnd = window_ptr(window)->platform.hwnd;
 
@@ -1985,7 +1985,7 @@ namespace LaVista::_internal
     }
     if (OpenClipboard(hwnd) == 0)
     {
-      return fail("OpenClipboard failed");
+      return fail(Status::Failed, "OpenClipboard failed");
     }
     HANDLE const handle = GetClipboardData(CF_UNICODETEXT);
     if (handle == nullptr)
@@ -1997,7 +1997,7 @@ namespace LaVista::_internal
     if (wtext == nullptr)
     {
       CloseClipboard();
-      return fail("GlobalLock for clipboard failed");
+      return fail(Status::Failed, "GlobalLock for clipboard failed");
     }
     const int u8len = WideCharToMultiByte(CP_UTF8, 0, wtext, -1, nullptr, 0, nullptr, nullptr);
     if (u8len > 1)
@@ -2011,4 +2011,4 @@ namespace LaVista::_internal
     CloseClipboard();
     return {};
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

@@ -31,7 +31,7 @@ using namespace au;
 
 namespace
 {
-  namespace np = LaVista::nav_policy;
+  namespace np = lavista::nav_policy;
 
   struct NavigationPolicyBlock final : test::Block
   {

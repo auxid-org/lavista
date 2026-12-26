@@ -27,7 +27,7 @@ typedef struct _GtkWidget GtkWidget;
 
 AU_PROFILE(trusted, "the platform code owns what these handles name, and frees it");
 
-namespace LaVista
+namespace lavista
 {
   struct PlatformWindowContext
   {
@@ -39,4 +39,4 @@ namespace LaVista
     // deferred to first present rather than made at construction.
     bool state_handler_connected = false;
   };
-} // namespace LaVista
+} // namespace lavista

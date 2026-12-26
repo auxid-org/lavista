@@ -47,7 +47,7 @@ module lavista.internal;
 AU_PROFILE(trusted, "joins the module to the Cocoa code in window_platform_macos.mm, which has a C interface and "
                     "calls back with raw handles, on the main thread");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -84,7 +84,7 @@ namespace LaVista::_internal
     {
       return true;
     }
-    request_window_close(state);
+    platform_close_window(state->handle);
     return false; // LaVista destroys the NSWindow only after binding quiescence.
   }
 
@@ -94,7 +94,7 @@ namespace LaVista::_internal
     int cursor_y = 0;
     if (!lavista_macos_cursor_position(&cursor_x, &cursor_y))
     {
-      return fail("lavista_macos_cursor_position failed");
+      return fail(Status::Failed, "lavista_macos_cursor_position failed");
     }
     CursorScreenPoint out{};
     out.x = static_cast<i32>(cursor_x);
@@ -146,7 +146,7 @@ namespace LaVista::_internal
     state.webview = webview_create(0, nullptr);
     if (state.webview == nullptr)
     {
-      return fail("webview_create() failed");
+      return fail(Status::Failed, "webview_create() failed");
     }
     state.platform.native_window =
         webview_get_native_handle(state.webview, WEBVIEW_NATIVE_HANDLE_KIND_UI_WINDOW);
@@ -156,7 +156,7 @@ namespace LaVista::_internal
     {
       (void)webview_destroy(state.webview);
       state.webview = nullptr;
-      return fail("webview returned incomplete Cocoa native handles");
+      return fail(Status::Failed, "webview returned incomplete Cocoa native handles");
     }
     state.platform.native_container = lavista_macos_configure_window(
         state.platform.native_window, window_to_argument(state.handle), window_x, window_y, width, height, start_hidden, title.c_str(),
@@ -165,7 +165,7 @@ namespace LaVista::_internal
     {
       (void)webview_destroy(state.webview);
       state.webview = nullptr;
-      return fail("Failed to create the Cocoa webview container");
+      return fail(Status::Failed, "Failed to create the Cocoa webview container");
     }
     return {};
   }
@@ -205,7 +205,7 @@ namespace LaVista::_internal
     auto *const state = window_ptr(window);
     if (!lavista_macos_focus_content(state->platform.native_window, state->platform.content_view))
     {
-      return fail("The content webview refused keyboard focus");
+      return fail(Status::Failed, "The content webview refused keyboard focus");
     }
     return {};
   }
@@ -295,7 +295,7 @@ namespace LaVista::_internal
   {
     if (!is_open(window))
     {
-      return fail("Window is null");
+      return fail(Status::NotFound, "the window does not exist anymore");
     }
     platform_sync_window_frame_from_native(window);
     WindowPlacement placement{};
@@ -362,7 +362,7 @@ namespace LaVista::_internal
       // lavista_macos_set_fullscreen expires if the Space transition never
       // completes. Either way the postcondition does not hold, and saying so is
       // the only honest answer.
-      return fail("the window did not reach the requested fullscreen state");
+      return fail(Status::Failed, "the window did not reach the requested fullscreen state");
     }
     platform_layout_webviews(window); // re-fit content + titlebar webviews to the new content area
     notify_window_state_event(window, 0 /* StateChanged: fullscreen transition */);
@@ -387,7 +387,7 @@ namespace LaVista::_internal
     }
   }
 
-  // Renderer/webview death notification: the listener LaVista::set_renderer_death_listener sets,
+  // Renderer/webview death notification: the listener lavista::set_renderer_death_listener sets,
   // raised from webViewWebContentProcessDidTerminate: (see below). Peer of the window-event
   // plumbing above.
   namespace
@@ -465,7 +465,7 @@ namespace LaVista::_internal
   {
     if (path.empty())
     {
-      return fail("reveal-in-file-manager: empty path");
+      return fail(Status::InvalidArgument, "reveal-in-file-manager: empty path");
     }
     // `open -R` asks Finder to reveal and select the item.
     const pid_t pid = fork();
@@ -476,21 +476,21 @@ namespace LaVista::_internal
     }
     if (pid <= 0)
     {
-      return fail("reveal-in-file-manager: could not fork to invoke `open -R`");
+      return fail(Status::Failed, "reveal-in-file-manager: could not fork to invoke `open -R`");
     }
     int status = 0;
     if (waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0)
     {
       return {};
     }
-    return fail("reveal-in-file-manager: Finder could not reveal the item");
+    return fail(Status::Failed, "reveal-in-file-manager: Finder could not reveal the item");
   }
 
   auto platform_open_external_target(const String &target) -> Result<void>
   {
     if (target.empty())
     {
-      return fail("open-external: empty target");
+      return fail(Status::InvalidArgument, "open-external: empty target");
     }
     // `open <target>` hands a URL / file to its OS default handler (foreground app).
     const pid_t pid = fork();
@@ -501,21 +501,21 @@ namespace LaVista::_internal
     }
     if (pid <= 0)
     {
-      return fail("open-external: could not fork to invoke `open`");
+      return fail(Status::Failed, "open-external: could not fork to invoke `open`");
     }
     int status = 0;
     if (waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0)
     {
       return {};
     }
-    return fail("open-external: no OS default handler accepted the target");
+    return fail(Status::Failed, "open-external: no OS default handler accepted the target");
   }
 
   auto platform_move_to_trash(const String &path) -> Result<void>
   {
     if (path.empty())
     {
-      return fail("move-to-trash: empty path");
+      return fail(Status::InvalidArgument, "move-to-trash: empty path");
     }
     // NSFileManager trashItemAtURL: is the only undo-able, Trash-spec-correct route on macOS
     // (and it handles the non-boot-volume /Volumes/*/.Trashes case). It is in-process and
@@ -525,7 +525,7 @@ namespace LaVista::_internal
     {
       return {};
     }
-    return fail("move-to-trash: the Trash operation was refused");
+    return fail(Status::Failed, "move-to-trash: the Trash operation was refused");
   }
 
   /* The WKWebView content process died.
@@ -606,7 +606,7 @@ namespace LaVista::_internal
     }
 
     // A quoted, JSON-escaped string literal for embedding in a webview_eval script.
-    // Local copy of LaVista::json_escape_for_string_literal (that lives in the `lavista`
+    // Local copy of lavista::json_escape_for_string_literal (that lives in the `lavista`
     // module, which this `lavista.internal` unit does not import). Keep in sync with
     // internal.cpp and win64_json_escape.
     auto macos_json_escape(const String &raw) -> String
@@ -928,13 +928,13 @@ namespace LaVista::_internal
   {
     if (!is_open(window))
     {
-      return fail("Window is null");
+      return fail(Status::NotFound, "the window does not exist anymore");
     }
     auto *state = window_ptr(window);
     state->titlebar_webview = webview_create(0, state->platform.native_window);
     if (state->titlebar_webview == nullptr)
     {
-      return fail("webview_create(titlebar) failed");
+      return fail(Status::Failed, "webview_create(titlebar) failed");
     }
     state->platform.titlebar_view =
         webview_get_native_handle(state->titlebar_webview, WEBVIEW_NATIVE_HANDLE_KIND_UI_WIDGET);
@@ -986,7 +986,7 @@ namespace LaVista::_internal
 
   auto platform_post_binary_data(Window, const Span<const u8> &) -> Result<String>
   {
-    return fail("binary URL transport is not available on macOS yet");
+    return fail(Status::Unsupported, "binary URL transport is not available on macOS yet");
   }
 
   auto platform_stage_file_drag(Window, StringView paths_utf8) -> Result<String>
@@ -1005,7 +1005,7 @@ namespace LaVista::_internal
   // base directory -- fail loudly, matching honest absence (docs/CONTRACT.md 2.7).
   auto platform_drag_stage_dir() -> Result<String>
   {
-    return fail("drag stage dir is a linux-only lane (mac stages onto the WebKit drag pasteboard)");
+    return fail(Status::Unsupported, "drag stage dir is a linux-only lane (mac stages onto the WebKit drag pasteboard)");
   }
 
   /* ---- External OS file drop (S4 3B, darwin arm) --------------------------------------
@@ -1023,7 +1023,7 @@ namespace LaVista::_internal
     // Percent-encode for decodeURIComponent, exactly as the win64 and Linux arms do: after this no
     // path byte can terminate the JS string literal or upset the script's own encoding. Everything
     // outside the RFC 3986 unreserved set is escaped, so the UTF-8 bytes survive verbatim.
-    auto macos_percent_encode(const std::string &raw) -> std::string
+    auto macos_percent_encode(StringView raw) -> std::string
     {
       static constexpr char kHex[] = "0123456789ABCDEF";
       std::string out;
@@ -1048,44 +1048,10 @@ namespace LaVista::_internal
       return out;
     }
 
-    // Darwin wchar_t is 4-byte UTF-32 ). A malformed sequence yields an
-    // empty string so the path is skipped rather than resolved half-decoded.
-    auto macos_utf8_to_wide(const char *utf8) -> std::wstring
-    {
-      std::wstring wide;
-      if (utf8 == nullptr)
-      {
-        return wide;
-      }
-      const std::string s(utf8);
-      for (std::size_t i = 0; i < s.size();)
-      {
-        const auto lead = static_cast<unsigned char>(s[i]);
-        char32_t cp = 0;
-        std::size_t extra = 0;
-        if (lead < 0x80) { cp = lead; }
-        else if ((lead & 0xE0) == 0xC0) { cp = lead & 0x1Fu; extra = 1; }
-        else if ((lead & 0xF0) == 0xE0) { cp = lead & 0x0Fu; extra = 2; }
-        else if ((lead & 0xF8) == 0xF0) { cp = lead & 0x07u; extra = 3; }
-        else { return {}; }
-        if (i + extra >= s.size()) { return {}; }
-        for (std::size_t k = 1; k <= extra; ++k)
-        {
-          const auto cont = static_cast<unsigned char>(s[i + k]);
-          if ((cont & 0xC0) != 0x80) { return {}; }
-          cp = static_cast<char32_t>((cp << 6) | (cont & 0x3Fu));
-        }
-        wide.push_back(static_cast<wchar_t>(cp));
-        i += extra + 1;
-      }
-      return wide;
-    }
-
     // Keyed on the VIEW, not a Window_T, so a popup (which is not a Window_T) routes into ITS OWN
     // document; a page can listen for lavista-external-drop in the main window and in every
     // popup alike.
-    auto macos_dispatch_external_drop(void *view, unsigned x, unsigned y,
-                                      const std::vector<std::wstring> &paths) -> std::string
+    auto macos_dispatch_external_drop(void *view, u32 x, u32 y, Span<const String> paths) -> String
     {
       if (view == nullptr || paths.empty())
       {
@@ -1100,7 +1066,7 @@ namespace LaVista::_internal
       char win_id[40];
       std::snprintf(win_id, sizeof(win_id), "win-%llx",
                     static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(view)));
-      const std::string payload = (*g_external_file_drop_resolver)(win_id, x, y, paths);
+      const String payload = (*g_external_file_drop_resolver)(win_id, x, y, paths);
       if (payload.empty())
       {
         return {}; // resolver rejected / host-bug guard (already logged there)
@@ -1114,16 +1080,15 @@ namespace LaVista::_internal
     }
   } // namespace
 
-  auto set_external_drop_resolver(ExternalFileDropResolver resolver) -> void
+  auto set_external_drop_resolver(Option<ExternalFileDropResolver> resolver) -> void
   {
     g_external_file_drop_resolver = std::move(resolver);
   }
 
-  // The webview_t-keyed entry the shared layer knows (inject_external_file_drop, the test adapter's
+  // The webview_t-keyed entry the shared layer knows (Window::inject_file_drop, the test adapter's
   // external-drop-inject). Real AppKit drops enter the same tail directly from the .mm capture, so
   // both exercise an identical resolve + dispatch.
-  auto resolve_and_dispatch_external_drop(webview_t w, unsigned x, unsigned y,
-                                          const std::vector<std::wstring> &paths) -> std::string
+  auto resolve_and_dispatch_external_drop(webview_t w, u32 x, u32 y, Span<const String> paths) -> String
   {
     if (w == nullptr)
     {
@@ -1141,18 +1106,18 @@ namespace LaVista::_internal
     {
       return false;
     }
-    std::vector<std::wstring> paths;
+    Vec<String> paths;
     paths.reserve(count);
     std::size_t unconvertible = 0;
     for (unsigned i = 0; i < count; ++i)
     {
-      std::wstring wide = macos_utf8_to_wide(paths_utf8[i]);
-      if (wide.empty())
+      // AppKit makes the text from a string, so it is valid UTF-8.
+      if (paths_utf8[i] == nullptr || paths_utf8[i][0] == '\0')
       {
         ++unconvertible;
         continue;
       }
-      paths.push_back(std::move(wide));
+      paths.push_back(String(paths_utf8[i]));
     }
     if (unconvertible > 0)
     {
@@ -1167,14 +1132,14 @@ namespace LaVista::_internal
   // the page keeps its in-app drag. Only Windows has to take the drag over wholesale.
   auto platform_begin_file_drag(Window, StringView) -> Result<void>
   {
-    return fail("macOS drags files out through the staged pasteboard, not a host drag source");
+    return fail(Status::Unsupported, "macOS drags files out through the staged pasteboard, not a host drag source");
   }
 
   auto platform_write_clipboard_text(Window, StringView utf8) -> Result<void>
   {
     if (!lavista_macos_write_clipboard(utf8.data(), utf8.size()))
     {
-      return fail("Failed to write the macOS pasteboard");
+      return fail(Status::Failed, "Failed to write the macOS pasteboard");
     }
     return {};
   }
@@ -1185,7 +1150,7 @@ namespace LaVista::_internal
     if (value == nullptr)
     {
       out_utf8.clear();
-      return fail("The macOS pasteboard does not contain text");
+      return fail(Status::NotFound, "The macOS pasteboard does not contain text");
     }
     out_utf8 = value;
     lavista_macos_free_string(value);
@@ -1216,4 +1181,4 @@ namespace LaVista::_internal
       lavista_macos_install_new_window_handler(window_ptr(window)->platform.content_view);
     }
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

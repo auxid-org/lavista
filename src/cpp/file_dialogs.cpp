@@ -38,7 +38,7 @@ import lavista.internal;
 
 AU_PROFILE(strict);
 
-namespace LaVista
+namespace lavista
 {
   namespace
   {
@@ -47,7 +47,7 @@ namespace LaVista
       auto normalized = _dialog_validation::normalize_filters<Vec<String>>(filters);
       if (!normalized.valid)
       {
-        return fail("A file filter is empty, too long, or has a character that no extension can have");
+        return fail(Status::InvalidArgument, "A file filter is empty, too long, or has a character that no extension can have");
       }
       return std::move(normalized.groups);
     }
@@ -59,9 +59,8 @@ namespace LaVista
     };
 
     // The dialogs want the folder and the suggested name of a new file apart.
-    auto split_save_default_path(const String &path) -> SplitPath
+    auto split_save_default_path(StringView text) -> SplitPath
     {
-      const StringView text = path;
       usize end = text.size();
       while (end > 0 && text[end - 1] != '/' && text[end - 1] != '\\')
       {
@@ -71,27 +70,27 @@ namespace LaVista
     }
   } // namespace
 
-  auto open_file_dialog(Span<const StringView> filters, const String &default_path) -> Result<Option<String>>
+  auto open_file_dialog(Span<const StringView> filters, StringView default_path) -> Result<Option<String>>
   {
     const Vec<String> groups = AU_TRY(normalize_filters(filters));
     return _internal::show_dialog(_internal::DialogKind::OpenFile, groups, default_path, String());
   }
 
-  auto open_files_dialog(Span<const StringView> filters, const String &default_path) -> Result<Option<Vec<String>>>
+  auto open_files_dialog(Span<const StringView> filters, StringView default_path) -> Result<Option<Vec<String>>>
   {
     const Vec<String> groups = AU_TRY(normalize_filters(filters));
     return _internal::show_open_files_dialog(groups, default_path);
   }
 
-  auto open_folder_dialog(const String &default_path) -> Result<Option<String>>
+  auto open_folder_dialog(StringView default_path) -> Result<Option<String>>
   {
     return _internal::show_dialog(_internal::DialogKind::OpenFolder, Vec<String>(), default_path, String());
   }
 
-  auto save_file_dialog(Span<const StringView> filters, const String &default_path) -> Result<Option<String>>
+  auto save_file_dialog(Span<const StringView> filters, StringView default_path) -> Result<Option<String>>
   {
     const Vec<String> groups = AU_TRY(normalize_filters(filters));
     const SplitPath suggested = split_save_default_path(default_path);
     return _internal::show_dialog(_internal::DialogKind::SaveFile, groups, suggested.directory, suggested.name);
   }
-} // namespace LaVista
+} // namespace lavista

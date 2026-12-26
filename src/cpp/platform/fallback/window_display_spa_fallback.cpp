@@ -32,16 +32,16 @@ module lavista.internal;
 
 AU_PROFILE(trusted, "has the same raw handles in its interface as the other platforms");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   auto platform_get_displays() -> Result<Vec<DisplayInfo>>
   {
-    return fail("get_displays is not available on this platform");
+    return fail(Status::Unsupported, "list_displays is not available on this platform");
   }
 
   auto platform_cursor_screen_point() -> Result<CursorScreenPoint>
   {
-    return fail("cursor_screen_point is not available on this platform");
+    return fail(Status::Unsupported, "cursor_screen_point is not available on this platform");
   }
 
   auto platform_apply_post_webview_setup(Window_T &state, i32 width, i32 height) -> Result<void>
@@ -73,7 +73,7 @@ namespace LaVista::_internal
     state.webview = webview_create(0, nullptr);
     if (state.webview == nullptr)
     {
-      return fail("webview_create() failed");
+      return fail(Status::Failed, "webview_create() failed");
     }
     return {};
   }
@@ -84,7 +84,7 @@ namespace LaVista::_internal
 
   auto platform_focus_window_content(Window) -> Result<void>
   {
-    return fail("Content focus is not available on this platform");
+    return fail(Status::Unsupported, "Content focus is not available on this platform");
   }
 
   auto platform_prepare_content_webview_destroy(Window) -> void {}
@@ -120,17 +120,17 @@ namespace LaVista::_internal
   // absence). Never a silent success.
   auto platform_reveal_path_in_file_manager(const String &) -> Result<void>
   {
-    return fail("reveal-in-file-manager is not available on this platform");
+    return fail(Status::Unsupported, "reveal-in-file-manager is not available on this platform");
   }
 
   auto platform_open_external_target(const String &) -> Result<void>
   {
-    return fail("open-external is not available on this platform");
+    return fail(Status::Unsupported, "open-external is not available on this platform");
   }
 
   auto platform_move_to_trash(const String &) -> Result<void>
   {
-    return fail("move-to-trash is not available on this platform");
+    return fail(Status::Unsupported, "move-to-trash is not available on this platform");
   }
 
   auto platform_wait_events(Window window, u32 timeout_ms) -> void
@@ -185,7 +185,7 @@ namespace LaVista::_internal
   {
     (void) window;
     (void) fullscreen;
-    return fail("fullscreen is not implemented on this platform yet");
+    return fail(Status::Unsupported, "fullscreen is not implemented on this platform yet");
   }
 
   // S5 3C native window/OS event notification (listener stored per platform TU; only the
@@ -207,7 +207,7 @@ namespace LaVista::_internal
   }
 
   // D2 renderer/webview death notification. The unsupported-platform fallback raises no death signal;
-  // the storage + setter exist only so LaVista::set_renderer_death_listener links everywhere.
+  // the storage + setter exist only so lavista::set_renderer_death_listener links everywhere.
   namespace
   {
     Option<Function<auto(Window, u8)->void>> g_renderer_death_listener;
@@ -239,7 +239,7 @@ namespace LaVista::_internal
 
   auto platform_create_titlebar_webview(Window) -> Result<void>
   {
-    return fail("Host-managed title bar is not supported for this platform configuration");
+    return fail(Status::Unsupported, "Host-managed title bar is not supported for this platform configuration");
   }
 
   auto platform_destroy_titlebar_webview(Window window) -> Result<void>
@@ -254,25 +254,25 @@ namespace LaVista::_internal
 
   auto platform_post_binary_data(Window, const Span<const u8> &) -> Result<String>
   {
-    return fail("post_binary_data is not available on this platform");
+    return fail(Status::Unsupported, "post_binary_data is not available on this platform");
   }
 
   // Drag-out temp staging is a linux-only lane; the fallback display has
   // no OS drag lane at all, so its base directory query fails loudly like everything else here.
   auto platform_drag_stage_dir() -> Result<String>
   {
-    return fail("drag stage dir is not available on this platform");
+    return fail(Status::Unsupported, "drag stage dir is not available on this platform");
   }
 
   auto platform_write_clipboard_text(Window, StringView) -> Result<void>
   {
-    return fail("clipboard is not available on this platform");
+    return fail(Status::Unsupported, "clipboard is not available on this platform");
   }
 
   auto platform_read_clipboard_text(Window, String &out_utf8) -> Result<void>
   {
     out_utf8.clear();
-    return fail("clipboard is not available on this platform");
+    return fail(Status::Unsupported, "clipboard is not available on this platform");
   }
 
   auto platform_install_new_window_handler(Window) -> void
@@ -297,6 +297,6 @@ namespace LaVista::_internal
   // unsupported here — report none and let the consumer serve from disk.
   auto platform_load_embedded_bundle() -> Result<BundlePackView>
   {
-    return fail("embedded bundle not supported by the fallback loader");
+    return fail(Status::Unsupported, "embedded bundle not supported by the fallback loader");
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

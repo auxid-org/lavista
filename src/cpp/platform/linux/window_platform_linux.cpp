@@ -46,6 +46,7 @@ module;
 #if defined(GDK_WINDOWING_X11)
 #  include <X11/Xlib.h>
 #  include <gdk/x11/gdkx.h>
+#undef Status // X11 has a macro with this name, and we have au::Status.
 #endif
 
 #define WEBVIEW_HEADER
@@ -59,7 +60,7 @@ module lavista.internal;
 AU_PROFILE(trusted, "GTK, GDK, WebKitGTK and X11 are C libraries with raw handles, which call back on the main "
                     "thread");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -484,7 +485,7 @@ namespace LaVista::_internal
         {
           g_object_unref(t16);
         }
-        return fail("gdk_memory_texture_new failed for window icon");
+        return fail(Status::Failed, "gdk_memory_texture_new failed for window icon");
       }
 
       GtkNative *native = GTK_NATIVE(gtk_win);
@@ -498,7 +499,7 @@ namespace LaVista::_internal
       {
         g_object_unref(t32);
         g_object_unref(t16);
-        return fail("Could not obtain GdkToplevel for window icon");
+        return fail(Status::Failed, "Could not obtain GdkToplevel for window icon");
       }
 
       GList *list = nullptr;
@@ -647,45 +648,15 @@ namespace LaVista::_internal
      * -> one lavista-external-drop CustomEvent to the page. */
 
     // The app's drop resolver. Registered once at
-    // startup through LaVista::set_external_file_drop_resolver; the win64 global of the same
+    // startup through lavista::set_file_drop_resolver; the win64 global of the same
     // name in webview_management_win64.cpp is the reference.
     Option<ExternalFileDropResolver> g_external_file_drop_resolver;
-
-    // GTK hands out filesystem paths in UTF-8; the resolver seam speaks std::wstring
-    // (4-byte UTF-32 here). A path that is not valid
-    // UTF-8 cannot round-trip and is reported as unconvertible rather than mangled.
-    static auto linux_path_to_wide(const char *utf8, std::wstring &out) -> bool
-    {
-      out.clear();
-      if (utf8 == nullptr || utf8[0] == '\0')
-      {
-        return false;
-      }
-      if (g_utf8_validate(utf8, -1, nullptr) == FALSE)
-      {
-        return false;
-      }
-      glong written = 0;
-      gunichar *const ucs4 = g_utf8_to_ucs4_fast(utf8, -1, &written);
-      if (ucs4 == nullptr)
-      {
-        return false;
-      }
-      out.reserve(static_cast<std::size_t>(written));
-      for (glong i = 0; i < written; ++i)
-      {
-        out.push_back(static_cast<wchar_t>(ucs4[i]));
-      }
-      g_free(ucs4);
-      return !out.empty();
-    }
 
     // Shared tail: run the embedder's resolver over the raw paths and dispatch the resulting
     // payload into `view`'s renderer as one lavista-external-drop CustomEvent. Keyed on the
     // WebKitWebView rather than a Window_T so a popup (which is not a Window_T) routes into ITS
     // OWN document; a page can listen in the main window and in every popup alike.
-    static auto linux_dispatch_external_drop(WebKitWebView *view, unsigned x, unsigned y,
-                                             const std::vector<std::wstring> &paths) -> std::string
+    static auto linux_dispatch_external_drop(WebKitWebView *view, u32 x, u32 y, Span<const String> paths) -> String
     {
       if (view == nullptr || paths.empty())
       {
@@ -700,7 +671,7 @@ namespace LaVista::_internal
       char win_id[40];
       std::snprintf(win_id, sizeof(win_id), "win-%llx",
                     static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(view)));
-      const std::string payload = (*g_external_file_drop_resolver)(win_id, x, y, paths);
+      const String payload = (*g_external_file_drop_resolver)(win_id, x, y, paths);
       if (payload.empty())
       {
         return {}; // resolver rejected / host-bug guard (already logged there)
@@ -876,17 +847,16 @@ namespace LaVista::_internal
         return FALSE;
       }
 
-      std::vector<std::wstring> paths;
+      Vec<String> paths;
       std::size_t unconvertible = 0;
       GSList *const files = gdk_file_list_get_files(file_list); // list is ours, the GFiles are not
       for (GSList *node = files; node != nullptr; node = node->next)
       {
         auto *const file = static_cast<GFile *>(node->data);
         gchar *const path = file != nullptr ? g_file_get_path(file) : nullptr;
-        std::wstring wide;
-        if (path != nullptr && linux_path_to_wide(path, wide))
+        if (path != nullptr && path[0] != '\0' && g_utf8_validate(path, -1, nullptr) != FALSE)
         {
-          paths.push_back(std::move(wide));
+          paths.push_back(String(path));
         }
         else
         {
@@ -912,7 +882,7 @@ namespace LaVista::_internal
       // GTK4 widget coordinates are logical (already divided by the surface scale), and the
       // web view fills its own allocation with zoom pinned at 1.0, so widget-relative x/y
       // ARE the page's CSS px -- the same units win64 reads off the DOM drop event.
-      const std::string payload =
+      const String payload =
           linux_dispatch_external_drop(WEBKIT_WEB_VIEW(widget), static_cast<unsigned>(x < 0.0 ? 0.0 : x),
                                        static_cast<unsigned>(y < 0.0 ? 0.0 : y), paths);
       return payload.empty() ? FALSE : TRUE;
@@ -1024,7 +994,7 @@ namespace LaVista::_internal
   {
     if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
-      return fail("Native window is unavailable");
+      return fail(Status::InvalidState, "Native window is unavailable");
     }
     platform_sync_window_frame_from_native(window);
 
@@ -1050,8 +1020,8 @@ namespace LaVista::_internal
   auto platform_create_window(Window_T &state, i32 width, i32 height, i32 window_x, i32 window_y, bool start_maximized,
                               bool start_hidden, const String &title, const String &icon_path) -> Result<void>
   {
-    // The shared create_window path applies this after both webviews are set up,
-    // and show_window applies it on first presentation for hidden windows.
+    // The shared Window::create path applies this after both webviews are set up,
+    // and Window::show applies it on first presentation for hidden windows.
     (void) start_maximized;
     auto gtk_init_result = ensure_gtk_initialized();
     if (gtk_init_result.is_err())
@@ -1076,7 +1046,7 @@ namespace LaVista::_internal
     {
       gtk_window_destroy(GTK_WINDOW(window_widget));
       state.platform.gtk_window = nullptr;
-      return fail("webview_create() failed");
+      return fail(Status::Failed, "webview_create() failed");
     }
 
     GtkWidget *const content_widget =
@@ -1087,7 +1057,7 @@ namespace LaVista::_internal
       state.webview = nullptr;
       gtk_window_destroy(GTK_WINDOW(window_widget));
       state.platform.gtk_window = nullptr;
-      return fail("webview UI widget is null");
+      return fail(Status::InvalidState, "webview UI widget is null");
     }
 
     WebKitWebContext *context = webkit_web_view_get_context(WEBKIT_WEB_VIEW(content_widget));
@@ -1304,7 +1274,7 @@ namespace LaVista::_internal
       }
     }
 
-    // Keep native destruction in LaVista's explicit destroy_window path. GTK's
+    // Keep native destruction in LaVista's explicit Window::destroy path. GTK's
     // default close handler would destroy the GtkWindow before webview_destroy()
     // runs, leaving webview.h's non-owning m_window pointer dangling. Deferring
     // also gives Linux the same vetoable before-close handshake as Win32/macOS.
@@ -1373,7 +1343,7 @@ namespace LaVista::_internal
   {
     if (window_ptr(window)->platform.gtk_window == nullptr)
     {
-      return fail("Native window is unavailable");
+      return fail(Status::InvalidState, "Native window is unavailable");
     }
     if (window_ptr(window)->show_maximized_on_present)
     {
@@ -1403,7 +1373,7 @@ namespace LaVista::_internal
   {
     if (window_ptr(window)->platform.gtk_window == nullptr)
     {
-      return fail("Native window is unavailable");
+      return fail(Status::InvalidState, "Native window is unavailable");
     }
     gtk_widget_set_visible(GTK_WIDGET(window_ptr(window)->platform.gtk_window), FALSE);
     return {};
@@ -1415,11 +1385,11 @@ namespace LaVista::_internal
         window_ptr(window)->webview, WEBVIEW_NATIVE_HANDLE_KIND_UI_WIDGET));
     if (widget == nullptr)
     {
-      return fail("Content webview widget is unavailable");
+      return fail(Status::InvalidState, "Content webview widget is unavailable");
     }
     if (!gtk_widget_grab_focus(widget))
     {
-      return fail("The content webview refused keyboard focus");
+      return fail(Status::Failed, "The content webview refused keyboard focus");
     }
     return {};
   }
@@ -1459,7 +1429,7 @@ namespace LaVista::_internal
   }
 
   /* Severing is deliberately irreversible, exactly as win64's controller Close() is: if
-   * webview_destroy then fails, destroy_window keeps the window alive with a bridge that
+   * webview_destroy then fails, Window::destroy keeps the window alive with a bridge that
    * no longer delivers script messages. A rare degraded window beats a live
    * use-after-free armed in every closed window, so there is nothing to restore here.
    * (The GtkWindow's own close-request/destroy handlers are untouched by the sever, so
@@ -1664,7 +1634,7 @@ namespace LaVista::_internal
   {
     if (window_ptr(window)->platform.gtk_window == nullptr)
     {
-      return fail("Native window is null");
+      return fail(Status::InvalidState, "Native window is null");
     }
     {
       const int w = static_cast<int>(width);
@@ -1820,7 +1790,7 @@ namespace LaVista::_internal
     case Capability::InputFocusQuery:     return true;  // X11 focus-chain (primary) + xdg activated state on Wayland
     case Capability::WindowRaise:
     {
-      // move_window_top is gtk_window_present() everywhere; an X11 WM honours the raise,
+      // Window::move_to_top is gtk_window_present() everywhere; an X11 WM honours the raise,
       // but a Wayland compositor may decline an unsolicited one (focus-stealing
       // prevention). Report the capability by the live session backend so the host branches
       // on capability, not OS. gdk_display_get_default() needs GTK up; ensure it first.
@@ -1942,7 +1912,7 @@ namespace LaVista::_internal
   {
     if (path.empty())
     {
-      return fail("reveal-in-file-manager: empty path");
+      return fail(Status::InvalidArgument, "reveal-in-file-manager: empty path");
     }
     // FileManager1.ShowItems(as uris, s startup_id). Build the file:// URI arg for
     // dbus-send before forking so the child inherits it copy-on-write.
@@ -1967,14 +1937,14 @@ namespace LaVista::_internal
       waitpid(pid, nullptr, 0); // reap the transient intermediate child immediately
       return {};                // best-effort hand-off, like the Windows Explorer path
     }
-    return fail("reveal-in-file-manager: could not fork to invoke the file manager");
+    return fail(Status::Failed, "reveal-in-file-manager: could not fork to invoke the file manager");
   }
 
   auto platform_open_external_target(const String &target) -> Result<void>
   {
     if (target.empty())
     {
-      return fail("open-external: empty target");
+      return fail(Status::InvalidArgument, "open-external: empty target");
     }
     const pid_t pid = fork();
     if (pid == 0)
@@ -1992,14 +1962,14 @@ namespace LaVista::_internal
       waitpid(pid, nullptr, 0); // reap the transient intermediate child
       return {};                // true means "handed off", not "handler ran" (best-effort)
     }
-    return fail("open-external: could not fork to invoke xdg-open");
+    return fail(Status::Failed, "open-external: could not fork to invoke xdg-open");
   }
 
   auto platform_move_to_trash(const String &path) -> Result<void>
   {
     if (path.empty())
     {
-      return fail("move-to-trash: empty path");
+      return fail(Status::InvalidArgument, "move-to-trash: empty path");
     }
     const pid_t pid = fork();
     if (pid == 0)
@@ -2009,14 +1979,14 @@ namespace LaVista::_internal
     }
     if (pid <= 0)
     {
-      return fail("move-to-trash: could not fork to invoke gio trash");
+      return fail(Status::Failed, "move-to-trash: could not fork to invoke gio trash");
     }
     int status = 0;
     if (waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0)
     {
       return {};
     }
-    return fail("move-to-trash: `gio trash` is unavailable or refused the path");
+    return fail(Status::InvalidState, "move-to-trash: `gio trash` is unavailable or refused the path");
   }
 
   auto platform_move_window_top(Window window) -> void
@@ -2043,7 +2013,7 @@ namespace LaVista::_internal
     GtkWindow *const gtk_window = window_ptr(window)->platform.gtk_window;
     if (gtk_window == nullptr)
     {
-      return fail("Native window is unavailable");
+      return fail(Status::InvalidState, "Native window is unavailable");
     }
     if (fullscreen)
     {
@@ -2431,7 +2401,7 @@ namespace LaVista::_internal
     }
     if (window_ptr(window)->platform.gtk_window == nullptr || window_ptr(window)->platform.content_box == nullptr)
     {
-      return fail("Native window is null");
+      return fail(Status::InvalidState, "Native window is null");
     }
 
     /* Stay-alive placeholder GtkWindow used only to satisfy webview_create()'s GtkWindow-parent requirement. It
@@ -2445,7 +2415,7 @@ namespace LaVista::_internal
     {
       gtk_window_destroy(GTK_WINDOW(placeholder));
       window_ptr(window)->platform.titlebar_placeholder = nullptr;
-      return fail("titlebar webview_create() failed");
+      return fail(Status::Failed, "titlebar webview_create() failed");
     }
 
     GtkWidget *const tb_widget = static_cast<GtkWidget *>(
@@ -2456,7 +2426,7 @@ namespace LaVista::_internal
       window_ptr(window)->titlebar_webview = nullptr;
       gtk_window_destroy(GTK_WINDOW(placeholder));
       window_ptr(window)->platform.titlebar_placeholder = nullptr;
-      return fail("titlebar webview UI widget is null");
+      return fail(Status::InvalidState, "titlebar webview UI widget is null");
     }
     linux_bind_webview_to_window(tb_widget, *window_ptr(window));
     linux_apply_native_app_webview_settings(tb_widget);
@@ -2520,7 +2490,7 @@ namespace LaVista::_internal
   auto platform_layout_webviews(Window window) -> void
   {
     /* GtkBox handles vertical stacking and distribution automatically; we only need to keep the titlebar
-     * widget's requested height in sync with window_ptr(window)->titlebar_height_px when set_window_titlebar() changes it. */
+     * widget's requested height in sync with window_ptr(window)->titlebar_height_px when Window::set_titlebar() changes it. */
     if (window_ptr(window)->platform.content_box == nullptr || window_ptr(window)->titlebar_webview == nullptr)
     {
       return;
@@ -2536,16 +2506,15 @@ namespace LaVista::_internal
     gtk_widget_set_size_request(tb_widget, -1, tb_h);
   }
 
-  auto set_external_drop_resolver(ExternalFileDropResolver resolver) -> void
+  auto set_external_drop_resolver(Option<ExternalFileDropResolver> resolver) -> void
   {
     g_external_file_drop_resolver = std::move(resolver);
   }
 
-  // The webview_t-keyed entry the shared layer knows (inject_external_file_drop, the test
+  // The webview_t-keyed entry the shared layer knows (Window::inject_file_drop, the test
   // adapter's external-drop-inject). Real GTK drops enter the same tail directly from
   // linux_external_drop_perform, so both exercise an identical resolve + dispatch.
-  auto resolve_and_dispatch_external_drop(webview_t w, unsigned x, unsigned y,
-                                          const std::vector<std::wstring> &paths) -> std::string
+  auto resolve_and_dispatch_external_drop(webview_t w, u32 x, u32 y, Span<const String> paths) -> String
   {
     if (w == nullptr)
     {
@@ -2559,16 +2528,16 @@ namespace LaVista::_internal
     }
     return linux_dispatch_external_drop(WEBKIT_WEB_VIEW(widget), x, y, paths);
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal
 
 #if defined(__linux__) && !defined(__ANDROID__)
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   auto platform_post_binary_data(Window window, const Span<const u8> &buffer) -> Result<String>
   {
     if (!is_open(window))
     {
-      return fail("Window is null");
+      return fail(Status::NotFound, "the window does not exist anymore");
     }
 
     window_ptr(window)->next_binary_buffer_id++;
@@ -2683,7 +2652,7 @@ namespace LaVista::_internal
     const size_t first_nl = whole.find('\n');
     if (first_nl == std::string_view::npos)
     {
-      return fail("stage_file_drag: payload missing the nonce/paths separator");
+      return fail(Status::InvalidArgument, "stage_file_drag: payload missing the nonce/paths separator");
     }
     const std::string_view nonce = whole.substr(0, first_nl);
     // A nonce that could escape the base dir is a hard error, not something to sanitize around.
@@ -2692,7 +2661,7 @@ namespace LaVista::_internal
     if (nonce.empty() || nonce.size() > 64 ||
         nonce.find_first_not_of(kNonceAlphabet) != std::string_view::npos)
     {
-      return fail("stage_file_drag: nonce must be non-empty [A-Za-z0-9], at most 64 chars");
+      return fail(Status::InvalidArgument, "stage_file_drag: nonce must be non-empty [A-Za-z0-9], at most 64 chars");
     }
 
     const dragfs::path base = linux_drag_stage_base();
@@ -2773,7 +2742,7 @@ namespace LaVista::_internal
     {
       std::error_code ec;
       (void) dragfs::remove_all(drag_dir, ec);
-      return fail("stage_file_drag: no named path could be staged (none existed or all copies failed)");
+      return fail(Status::NotFound, "stage_file_drag: no named path could be staged (none existed or all copies failed)");
     }
     return String(staged.c_str(), staged.size());
   }
@@ -2790,20 +2759,20 @@ namespace LaVista::_internal
    * Failing is still what tells the SPA to leave the page drag alone. */
   auto platform_begin_file_drag(Window, StringView) -> Result<void>
   {
-    return fail("linux has no host drag-source lane (see platform_stage_file_drag)");
+    return fail(Status::Unsupported, "linux has no host drag-source lane (see platform_stage_file_drag)");
   }
 
   auto platform_write_clipboard_text(Window window, StringView utf8) -> Result<void>
   {
     if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
-      return fail("Native window is unavailable");
+      return fail(Status::InvalidState, "Native window is unavailable");
     }
     GdkDisplay *const display = gtk_widget_get_display(GTK_WIDGET(window_ptr(window)->platform.gtk_window));
     GdkClipboard *const clipboard = display != nullptr ? gdk_display_get_clipboard(display) : nullptr;
     if (clipboard == nullptr)
     {
-      return fail("System clipboard is unavailable");
+      return fail(Status::InvalidState, "System clipboard is unavailable");
     }
 
     const std::string text(utf8.data(), utf8.size());
@@ -2816,18 +2785,18 @@ namespace LaVista::_internal
     out_utf8.clear();
     if (!is_open(window) || window_ptr(window)->platform.gtk_window == nullptr)
     {
-      return fail("Native window is unavailable");
+      return fail(Status::InvalidState, "Native window is unavailable");
     }
     if (linux_clipboard_read_depth >= LINUX_CLIPBOARD_MAX_READ_DEPTH)
     {
-      return fail("Too many clipboard reads are nested; refusing to recurse further");
+      return fail(Status::LimitExceeded, "Too many clipboard reads are nested; refusing to recurse further");
     }
 
     GdkDisplay *const display = gtk_widget_get_display(GTK_WIDGET(window_ptr(window)->platform.gtk_window));
     GdkClipboard *const clipboard = display != nullptr ? gdk_display_get_clipboard(display) : nullptr;
     if (clipboard == nullptr)
     {
-      return fail("System clipboard is unavailable");
+      return fail(Status::InvalidState, "System clipboard is unavailable");
     }
 
     auto *const read = new LinuxClipboardRead;
@@ -2848,13 +2817,13 @@ namespace LaVista::_internal
       // The callback may still arrive after cancellation; it owns cleanup once
       // marked abandoned, so the synchronous bridge can return without a UAF.
       read->abandoned = true;
-      return fail("Clipboard read timed out");
+      return fail(Status::Timeout, "Clipboard read timed out");
     }
     if (read->error != nullptr)
     {
       const std::string message = read->error->message != nullptr ? read->error->message : "unknown error";
       linux_clipboard_read_free(read);
-      return fail("Clipboard read failed: {}", message);
+      return fail(Status::Failed, "Clipboard read failed: {}", message);
     }
 
     if (read->text != nullptr)
@@ -3541,5 +3510,5 @@ namespace LaVista::_internal
   {
     return String(SPA_APP_SCHEME) + "://";
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal
 #endif

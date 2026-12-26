@@ -33,7 +33,7 @@ extern "C"
   extern const unsigned char lavista_embedded_bundle_end[] __attribute__((weak));
 }
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   auto load_spa_bundle_into_webview(Window window, webview_t w, const filesystem::Path &index_html,
                                     const filesystem::Path &bundle_dir_abs, const String &spa_query) -> Result<void>
@@ -60,8 +60,8 @@ namespace LaVista::_internal
     const auto *const end = lavista_embedded_bundle_end;
     if (start == nullptr || end == nullptr || end <= start)
     {
-      return fail("no embedded LaVista ELF bundle (dev build serves the SPA from disk)");
+      return fail(Status::NotFound, "no embedded LaVista ELF bundle (dev build serves the SPA from disk)");
     }
     return BundlePackView{Span<const u8>(start, static_cast<usize>(end - start))};
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

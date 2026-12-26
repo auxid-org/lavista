@@ -25,6 +25,8 @@
 
 #include <auxid/macros.hpp>
 
+#include <array>
+
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -47,7 +49,7 @@ namespace
 
   struct Harness
   {
-    LaVista::Window window;
+    lavista::Window window;
     std::map<std::string, std::string> reports; // stage -> last JSON seen for it
     int failures{0};
     int checks{0};
@@ -76,9 +78,9 @@ namespace
       {
         if (done())
           return true;
-        if (!LaVista::update_window(window))
+        if (!window.update())
           return done();
-        LaVista::wait_for_events(window, 20);
+        window.wait_for_events(20);
       }
       return done();
     }
@@ -150,35 +152,34 @@ namespace
     AU_TRY_VAR(exe, env::executable_path());
     const auto spa_dir = exe.parent_path() / "window-test-spa";
 
-    std::printf("LaVista window tests\n  webview runtime: %s\n", LaVista::webview_runtime_version().c_str());
+    std::printf("LaVista window tests\n  webview runtime: %s\n", lavista::webview_version().c_str());
 
     // The resolver turns dropped paths into the event detail; it echoes the file names back so the
     // page's answer proves the paths made it through.
-    LaVista::set_external_file_drop_resolver(
-        [](const std::string &, unsigned, unsigned, const std::vector<std::wstring> &paths) -> std::string {
-          std::string json = "{\"count\":" + std::to_string(paths.size()) + "}";
-          return json;
+    lavista::set_file_drop_resolver(
+        [](StringView, u32, u32, Span<const String> paths) -> String {
+          return String::format("{{\"count\":{}}}", paths.size());
         });
 
-    LaVista::WindowCreateOptions options;
+    lavista::WindowOptions options;
     options.title = "LaVista window test";
     options.spa_bundle_path = String(spa_dir.string().c_str());
     options.icon_path = String((spa_dir / "icon.png").string().c_str());
     options.width = 700;
     options.height = 500;
 
-    AU_TRY_VAR(window, LaVista::create_window(options));
+    AU_TRY_VAR(window, lavista::Window::create(options));
     h.window = window;
-    h.check(window != LaVista::Window(), "create_window returns a window");
+    h.check(window != lavista::Window(), "Window::create returns a window");
 
-    AU_TRY_DISCARD(LaVista::bind_window_event(window, "lv_test_report", [&h](const String &args) {
-      const std::string json = unwrap_single_string_arg(std::string(args.c_str()));
+    AU_TRY_DISCARD(window.bind_event("lv_test_report", [&h](StringView args) {
+      const std::string json = unwrap_single_string_arg(std::string(args.data(), args.size()));
       h.reports[stage_of(json)] = json;
     }));
-    AU_TRY_DISCARD(LaVista::bind_window_function(window, "lv_test_add", [](const String &args) -> String {
+    AU_TRY_DISCARD(window.bind_function("lv_test_add", [](StringView args) -> String {
       int a = 0;
       int b = 0;
-      if (std::sscanf(args.c_str(), "[%d,%d]", &a, &b) != 2)
+      if (std::sscanf(String(args).c_str(), "[%d,%d]", &a, &b) != 2)
         return String("null");
       return String(std::to_string(a + b).c_str());
     }));
@@ -189,65 +190,63 @@ namespace
             h.report("call"));
 
     // 2. C++ sends an event, the page answers it.
-    AU_TRY_DISCARD(LaVista::dispatch_window_event(window, "lv-test-ping", "{\"n\":7}"));
+    AU_TRY_DISCARD(window.dispatch_event("lv-test-ping", "{\"n\":7}"));
     h.wait_for_stage("event", 10.0);
-    h.check(h.report_has("event", "\"detail\":{\"n\":7}"), "dispatch_window_event reaches the page with its detail",
+    h.check(h.report_has("event", "\"detail\":{\"n\":7}"), "dispatch_event reaches the page with its detail",
             h.report("event"));
 
     // 3. Script evaluation (a test affordance).
-    AU_TRY_DISCARD(LaVista::eval_window_script(
-        window, "window.lv_test_report(JSON.stringify({stage:'eval',title:document.title}))"));
+    AU_TRY_DISCARD(window.eval_script("window.lv_test_report(JSON.stringify({stage:'eval',title:document.title}))"));
     h.wait_for_stage("eval", 10.0);
-    h.check(h.report_has("eval", "\"title\":\"LaVista window test\""), "eval_window_script runs in the page",
+    h.check(h.report_has("eval", "\"title\":\"LaVista window test\""), "eval_script runs in the page",
             h.report("eval"));
 
     // A function may unbind itself while it runs. What it captured has to live until it returns.
-    AU_TRY_DISCARD(LaVista::bind_window_function(
-        window, "lv_test_once", [window, text = String("\"a text that is too long to be stored inline\"")](const String &) -> String {
-          auto unbound = LaVista::unbind_window_function(window, "lv_test_once");
+    AU_TRY_DISCARD(window.bind_function("lv_test_once", [window, text = String("\"a text that is too long to be stored inline\"")](StringView) -> String {
+          auto unbound = window.unbind_function("lv_test_once");
           return unbound.is_ok() ? String(text) : String("null");
         }));
-    AU_TRY_DISCARD(LaVista::eval_window_script(
-        window, "window.lv_test_once().then((r) => window.lv_test_report(JSON.stringify({stage:'once',reply:r})))"));
+    AU_TRY_DISCARD(window.eval_script("window.lv_test_once().then((r) => window.lv_test_report(JSON.stringify({stage:'once',reply:r})))"));
     h.wait_for_stage("once", 10.0);
     h.check(h.report_has("once", "\"reply\":\"a text that is too long to be stored inline\""),
             "a bound function can unbind itself while it runs", h.report("once"));
 
     // A file that is not there. What the page gets differs, but the app has to live on.
-    AU_TRY_DISCARD(LaVista::eval_window_script(
-        window, "fetch('/no-such-file.js').then((r) => r.status, () => 404)"
+    AU_TRY_DISCARD(window.eval_script("fetch('/no-such-file.js').then((r) => r.status, () => 404)"
                 ".then((s) => window.lv_test_report(JSON.stringify({stage:'missing',status:s})))"));
     h.wait_for_stage("missing", 10.0);
     h.check(h.report_has("missing", "\"status\":404"), "a missing file is not found", h.report("missing"));
 
     // 4. Title round trip.
-    AU_TRY_DISCARD(LaVista::set_window_title(window, "Renamed by the test"));
-    AU_TRY_VAR(title, LaVista::get_window_title(window));
-    h.check(std::string(title.c_str()) == "Renamed by the test", "set_window_title then get_window_title",
+    AU_TRY_DISCARD(window.set_title("Renamed by the test"));
+    AU_TRY_VAR(title, window.title());
+    h.check(std::string(title.c_str()) == "Renamed by the test", "set_title then title",
             std::string(title.c_str()));
 
     // 5. Size round trip. Window managers apply sizes asynchronously, so give it a moment.
-    AU_TRY_DISCARD(LaVista::set_window_size(window, 640, 480));
+    AU_TRY_DISCARD(window.set_size(640, 480));
     bool sized = h.pump_until(
         [&] {
-          auto size = LaVista::get_window_size(window);
-          return size.is_ok() && size.unwrap().first == 640 && size.unwrap().second == 480;
+          auto size = window.size();
+          return size.is_ok() && size.unwrap().width == 640 && size.unwrap().height == 480;
         },
         5.0);
     {
-      auto size = LaVista::get_window_size(window);
-      std::string got = size.is_ok() ? std::to_string(size.unwrap().first) + "x" + std::to_string(size.unwrap().second)
+      auto size = window.size();
+      std::string got = size.is_ok() ? std::to_string(size.unwrap().width) + "x" + std::to_string(size.unwrap().height)
                                      : std::string("error");
-      h.check(sized, "set_window_size then get_window_size is 640x480", got);
+      h.check(sized, "set_size then size is 640x480", got);
     }
 
     // 6. External file drop, through the same resolve + dispatch path a real OS drop uses.
     {
       const auto drop_file = std::filesystem::temp_directory_path() / "lavista-window-test-drop.txt";
       std::ofstream(drop_file) << "dropped";
-      auto payload = LaVista::inject_external_file_drop(window, 100, 100, {drop_file.wstring()});
+      const std::u8string name = drop_file.u8string();
+      const std::array names{String(reinterpret_cast<const char *>(name.c_str()))};
+      auto payload = window.inject_file_drop(100, 100, names);
       h.check(payload.is_ok() && std::string(payload.unwrap().c_str()).find("\"count\":1") != std::string::npos,
-              "inject_external_file_drop runs the resolver",
+              "inject_file_drop runs the resolver",
               payload.is_ok() ? std::string(payload.unwrap().c_str()) : std::string(payload.unwrap_err().describe().c_str()));
       h.wait_for_stage("drop", 10.0);
       h.check(h.report_has("drop", "\"detailType\":\"string\",\"detail\":{\"count\":1}"),
@@ -264,8 +263,7 @@ namespace
     // page's own listeners. (WebView2 refuses to post a file that is not on disk, so nothing reaches the
     // host; a real drag carries real files.)
     {
-      AU_TRY_DISCARD(LaVista::eval_window_script(
-          window, "let seen = false; const mine = () => { seen = true; };"
+      AU_TRY_DISCARD(window.eval_script("let seen = false; const mine = () => { seen = true; };"
                   "window.addEventListener('drop', mine);"
                   "const dt = new DataTransfer(); dt.items.add(new File(['x'], 'made-in-js.txt'));"
                   "const ev = new DragEvent('drop', {bubbles: true, cancelable: true, clientX: 10, clientY: 20,"
@@ -287,8 +285,8 @@ namespace
         bytes[i] = static_cast<u8>(i & 0xFF);
       bytes.front() = 42;
       bytes.back() = 99;
-      auto posted = LaVista::post_binary_data(window, Span<const u8>(bytes.data(), bytes.size()));
-      if (LaVista::supports(LaVista::Capability::BinaryPostTransport))
+      auto posted = window.post_binary_data(Span<const u8>(bytes.data(), bytes.size()));
+      if (lavista::supports(lavista::Capability::BinaryPostTransport))
       {
         h.check(posted.is_ok(), "post_binary_data succeeds where supported",
                 posted.is_err() ? std::string(posted.unwrap_err().describe().c_str()) : std::string{});
@@ -303,14 +301,14 @@ namespace
     }
 
     // 8. Clean shutdown.
-    auto destroyed = LaVista::destroy_window(window);
+    auto destroyed = window.destroy();
     h.check(destroyed.is_ok(), "destroy_window succeeds",
             destroyed.is_err() ? std::string(destroyed.unwrap_err().describe().c_str()) : std::string{});
 
     // The handle is still here, and names nothing.
-    h.check(LaVista::destroy_window(window).is_err() && LaVista::set_window_title(window, "x").is_err() &&
-                LaVista::eval_window_script(window, "1").is_err() && LaVista::get_window_size(window).is_err() &&
-                !LaVista::update_window(window),
+    h.check(window.destroy().is_err() && window.set_title("x").is_err() &&
+                window.eval_script("1").is_err() && window.size().is_err() &&
+                !window.update(),
             "a destroyed window cannot be used");
     h.window = {};
     return {};

@@ -24,13 +24,14 @@ module;
 #include <gtk/gtk.h>
 #if defined(GDK_WINDOWING_X11)
 #  include <gdk/x11/gdkx.h>
+#undef Status // X11 has a macro with this name, and we have au::Status.
 #endif
 
 module lavista.internal;
 
 AU_PROFILE(trusted, "GDK is a C library with raw handles");
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   auto ensure_gtk_initialized() -> Result<void>
   {
@@ -62,7 +63,7 @@ namespace LaVista::_internal
       }
       if (!gtk_init_check())
       {
-        return fail("gtk_init_check() failed");
+        return fail(Status::Failed, "gtk_init_check() failed");
       }
       initialized = true;
     }
@@ -88,13 +89,13 @@ namespace LaVista::_internal
       GdkDisplay *const display = gdk_display_get_default();
       if (display == nullptr)
       {
-        return fail("gdk_display_get_default() returned null");
+        return fail(Status::Failed, "gdk_display_get_default() returned null");
       }
 
       GListModel *const monitors = gdk_display_get_monitors(display);
       if (monitors == nullptr)
       {
-        return fail("gdk_display_get_monitors() returned null");
+        return fail(Status::Failed, "gdk_display_get_monitors() returned null");
       }
 
       GdkMonitor *primary_mon = nullptr;
@@ -158,7 +159,7 @@ namespace LaVista::_internal
     GdkDisplay *const display = gdk_display_get_default();
     if (display == nullptr)
     {
-      return fail("gdk_display_get_default() returned null");
+      return fail(Status::Failed, "gdk_display_get_default() returned null");
     }
 
     // GTK4 has no portable "where is the pointer on the desktop" call: the GDK API
@@ -168,17 +169,17 @@ namespace LaVista::_internal
     // honestly elsewhere -- the caller keeps its DOM-coordinate fallback.
 #if !defined(GDK_WINDOWING_X11)
     (void) display;
-    return fail("cursor_screen_point needs the X11 backend (this build has no X11 support compiled in)");
+    return fail(Status::Unsupported, "cursor_screen_point needs the X11 backend (this build has no X11 support compiled in)");
 #else
     if (!GDK_IS_X11_DISPLAY(display))
     {
-      return fail("cursor_screen_point needs the X11 backend (Wayland does not expose global pointer position)");
+      return fail(Status::Unsupported, "cursor_screen_point needs the X11 backend (Wayland does not expose global pointer position)");
     }
 
     ::Display *const xdisplay = gdk_x11_display_get_xdisplay(display);
     if (xdisplay == nullptr)
     {
-      return fail("gdk_x11_display_get_xdisplay() returned null");
+      return fail(Status::Failed, "gdk_x11_display_get_xdisplay() returned null");
     }
     const ::Window root = DefaultRootWindow(xdisplay);
     ::Window root_return = 0;
@@ -190,7 +191,7 @@ namespace LaVista::_internal
     unsigned int mask = 0;
     if (XQueryPointer(xdisplay, root, &root_return, &child_return, &root_x, &root_y, &win_x, &win_y, &mask) == False)
     {
-      return fail("XQueryPointer found no pointer on the default screen");
+      return fail(Status::Failed, "XQueryPointer found no pointer on the default screen");
     }
 
     CursorScreenPoint out{};
@@ -224,4 +225,4 @@ namespace LaVista::_internal
   {
     return linux_collect_displays();
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

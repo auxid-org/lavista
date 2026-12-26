@@ -31,7 +31,7 @@ module lavista.internal;
 AU_PROFILE(trusted, "the state of a window adds itself when it is made, and removes itself when it is destroyed, both on "
                     "the main thread");
 
-namespace LaVista
+namespace lavista
 {
   namespace
   {
@@ -82,4 +82,4 @@ namespace LaVista
     }
     return nullptr;
   }
-} // namespace LaVista
+} // namespace lavista

@@ -32,7 +32,7 @@ module lavista.internal;
 
 AU_PROFILE(strict);
 
-namespace LaVista::_internal
+namespace lavista::_internal
 {
   namespace
   {
@@ -360,4 +360,4 @@ window.addEventListener("resize",lavistaSyncMaxIcon);
     }
     return out;
   }
-} // namespace LaVista::_internal
+} // namespace lavista::_internal

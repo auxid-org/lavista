@@ -40,7 +40,7 @@ AU_PROFILE(trusted, "the state that the callbacks of an operating system share t
                     "that each platform implements. All of it is for the main thread");
 
 /** @cond INTERNAL */
-export namespace LaVista
+export namespace lavista
 {
   using namespace au;
 
@@ -144,19 +144,19 @@ export namespace LaVista
     i32 present_restore_y = 0;
     i32 present_restore_width = 0;
     i32 present_restore_height = 0;
-    HashMap<String, SharedCallback<auto(const String &)->void>> callbacks;
+    HashMap<String, SharedCallback<auto(StringView)->void>> callbacks;
     SharedCallback<auto()->void> menu_button_callback;
     bool menu_button_callback_bound = false;
     // Vetoable-close handshake. When a before-close callback is bound, a native close
     // request (title-bar close / Alt+F4 / OS close) does not destroy the window: the
     // callback runs (the host starts an async SPA shutdown) and the window stays alive
-    // until `confirm_window_close` is called or the watchdog in `update_window` fires.
+    // until `Window::confirm_close` is called or the watchdog in `Window::update` fires.
     SharedCallback<auto()->void> before_close_callback;
     bool before_close_callback_bound = false;
     bool close_requested = false;
     bool close_confirmed = false;
     std::chrono::steady_clock::time_point close_requested_at{};
-    // S5 keep-alive: refreshed by extend_window_close while the SPA's shutdown
+    // S5 keep-alive: refreshed by Window::extend_close while the SPA's shutdown
     // handshake is legitimately in flight (e.g. a save prompt waiting on the user).
     // The close watchdog measures from the LATEST of request/extend, so it fires
     // only after a period of silence from the renderer, never mid-handshake.
@@ -176,7 +176,7 @@ export namespace LaVista
     u32 binding_reply_dispatches_pending = 0;
     HashMap<String, Box<BindingContext_T>> binding_contexts;
     Vec<Box<BindingContext_T>> retired_binding_contexts;
-    HashMap<String, SharedCallback<auto(const String &)->String>> json_binding_handlers;
+    HashMap<String, SharedCallback<auto(StringView)->String>> json_binding_handlers;
     HashMap<String, Box<JsonBindingContext_T>> json_binding_contexts;
     Vec<Box<JsonBindingContext_T>> retired_json_binding_contexts;
     HashMap<String, Vec<u8>> pending_binary_buffers;
@@ -192,9 +192,9 @@ export namespace LaVista
     // scheme (Linux/WebKitGTK: the lavista-app scheme handler reads this to serve
     // files). Set by load_spa_bundle_into_webview before navigating.
     filesystem::Path spa_bundle_dir{};
-    // Windows only: the SPA entry URL, navigated on the first update_window or
-    // wait_for_events rather than inside create_window. WebView2 pumps messages while
-    // create_window builds its controllers, so navigating there let the page run its
+    // Windows only: the SPA entry URL, navigated on the first Window::update or
+    // wait_for_events rather than inside Window::create. WebView2 pumps messages while
+    // Window::create builds its controllers, so navigating there let the page run its
     // first scripts before the app had bound any functions. macOS and Linux already
     // load the page from the event loop, so they never set this.
     String pending_spa_url{};
@@ -244,7 +244,7 @@ export namespace LaVista
     inline auto invoke_before_close_callback(Window_T &state) -> void
     {
       // The callback may rebind itself or request synchronous teardown. Keep
-      // its callable alive across rebinding and make destroy_window fail closed
+      // its callable alive across rebinding and make Window::destroy fail closed
       // until the native-close stack has unwound.
       const SharedCallback<auto()->void> callback = state.before_close_callback;
       if (callback)
@@ -279,20 +279,16 @@ export namespace LaVista
 
     // External file drop. The app registers a resolver that turns the host-read raw OS paths
     // (from ICoreWebView2File::get_Path) into a validated JSON payload (its own checks and
-    // format); the WebView2 WebMessage handler dispatches that payload to the page. Uses std types so the boundary needs no au<->std conversion in
-    // the embedder's resolution TU. Empty return = rejected/host-bug (nothing dispatched).
-    using ExternalFileDropResolver =
-        Function<auto(const std::string &window_id, unsigned x, unsigned y, const std::vector<std::wstring> &paths)
-                     ->std::string>;
-    auto set_external_drop_resolver(ExternalFileDropResolver resolver) -> void;
+    // format); the WebView2 WebMessage handler dispatches that payload to the page. Empty return = rejected/host-bug (nothing dispatched).
+    using ExternalFileDropResolver = Function<auto(StringView window_id, u32 x, u32 y, Span<const String> paths)->String>;
+    auto set_external_drop_resolver(Option<ExternalFileDropResolver> resolver) -> void;
 
     // Shared tail of the external-drop path: run the registered resolver over the raw paths and
     // dispatch the resulting payload to `w`'s renderer as a lavista-external-drop CustomEvent.
-    // Called by the WebView2 WebMessage handler (real drop) AND by inject_external_file_drop (test
+    // Called by the WebView2 WebMessage handler (real drop) AND by Window::inject_file_drop (test
     // adapter) so both exercise the identical resolve + dispatch. Returns the dispatched payload
     // JSON ("" when nothing was dispatched).
-    auto resolve_and_dispatch_external_drop(webview_t w, unsigned x, unsigned y,
-                                            const std::vector<std::wstring> &paths) -> std::string;
+    auto resolve_and_dispatch_external_drop(webview_t w, u32 x, u32 y, Span<const String> paths) -> String;
 
     // ---- Embedded SPA bundle (.lvpack) ------------------------------------
     // A parsed, in-memory index over an embedded bundle image (produced by
@@ -321,8 +317,8 @@ export namespace LaVista
       HashMap<String, BundlePackEntry> entries_;
     };
 
-    // Process-global embedded bundle, set by create_window when a window is
-    // created with WindowCreateOptions::spa_bundle_pack. Popups and the
+    // Process-global embedded bundle, set by Window::create when a window is
+    // created with WindowOptions::spa_bundle_pack. Popups and the
     // WebResourceRequested handler serve from it (mirrors g_spa_bundle_folder).
     // Null until a packed window is created.
     auto set_active_bundle_pack(BundlePack *pack) -> void;
@@ -351,7 +347,7 @@ export namespace LaVista
       {
         return {};
       }
-      return fail("{} failed with webview error code {}", context, static_cast<int>(err));
+      return fail(Status::Failed, "{} failed with webview error code {}", context, static_cast<int>(err));
     }
 
     enum class DialogKind : u8
@@ -392,7 +388,7 @@ export namespace LaVista
     /// the QA verdict binding build their `nav_policy::Context` from this one accessor.
     auto platform_spa_origin_prefix() -> String;
 
-    /// Per-platform capability answer backing the public LaVista::supports(). Each platform TU
+    /// Per-platform capability answer backing the public lavista::supports(). Each platform TU
     /// states its own honest values (the fallback TU answers false to everything). Compile-time
     /// except the runtime-gated cases (linux WindowRaise reads the live X11/Wayland backend).
     auto platform_supports(Capability capability) -> bool;
@@ -456,7 +452,7 @@ export namespace LaVista
     auto platform_set_fullscreen(Window window, bool fullscreen) -> Result<void>;
 
     // S5 3C: platform layers call this on native transitions (wndproc messages, fullscreen op);
-    // forwards to the embedder listener registered via LaVista::set_window_event_listener.
+    // forwards to the embedder listener registered via lavista::set_window_event_listener.
     // `kind` uses the public enum's underlying value to keep the partition decoupled from the
     // primary interface (0=StateChanged 1=DisplayChanged 2=Resumed 3=ColorSchemeChanged).
     auto notify_window_state_event(Window window, u8 kind) -> void;
@@ -464,7 +460,7 @@ export namespace LaVista
 
     // D2: platform layers call this when they OBSERVE the renderer/webview content process die
     // (WebView2 ProcessFailed / WebKitGTK web-process-terminated); forwards to the embedder listener
-    // registered via LaVista::set_renderer_death_listener. `reason` carries the public
+    // registered via lavista::set_renderer_death_listener. `reason` carries the public
     // RendererDeathReason underlying value (0=Crashed 1=KilledByOom 2=Unresponsive). Peer of the
     // window-state event plumbing above: stored per platform TU, only the platform that raises the
     // signal calls notify, but the setter must link everywhere.
@@ -712,5 +708,5 @@ export namespace LaVista
     auto load_spa_bundle_file_scheme(Window window, webview_t w, const filesystem::Path &index_html,
                                      const filesystem::Path &bundle_dir_abs, const String &spa_query) -> Result<void>;
   } // namespace utils
-} // namespace LaVista
+} // namespace lavista
 /** @endcond */
