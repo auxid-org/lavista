@@ -32,6 +32,8 @@ hello-lavista has been built and run on macOS arm64 (Homebrew LLVM), Windows 10 
 
 ## Quick start
 
+In a project made with `auxid new`, `auxid add package lavista` is all it takes. Otherwise:
+
 You need CMake 3.28 or newer and Clang 21 or newer. GCC and Microsoft's `cl` aren't supported. On macOS use Homebrew LLVM (`brew install llvm ninja`), because AppleClang can't build C++20 modules. On Windows, Clang must be version 22 or newer for the VS 2026 standard library; the Clang that ships with Visual Studio is older, so install LLVM separately. On Linux you also need the GTK 4 and WebKitGTK 6.0 development packages (`libgtk-4-dev libwebkitgtk-6.0-dev` on Debian and Ubuntu).
 
 ```cmake
