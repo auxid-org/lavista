@@ -16,7 +16,7 @@
 // limitations under the License.
 
 
-// IAVis inside a LaVista window. IAVis' WebGPU cube sample, built to WebAssembly, runs in the
+// IAVis inside a LaVista window. IAVis' cube sample, built to WebAssembly, runs in the
 // page; this host serves the page, puts the frame rate the page reports into the window title,
 // and tells the page which shadow setting to start with (--no-shadows turns them off).
 //

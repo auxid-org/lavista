@@ -101,7 +101,7 @@ auto main() -> int
 
 The page is plain HTML, CSS and JavaScript, with no build step needed. LaVista serves the folder to the webview and draws a title bar with the window controls above it. [examples/hello-lavista](examples/hello-lavista) is this program with a small page.
 
-[examples/iavis-cube](examples/iavis-cube) runs [IAVis](https://github.com/auxid-org/iavis)' WebGPU cube, built to WebAssembly, inside a LaVista window. The C++ host passes the page its starting settings (`--no-shadows`) and shows the frame rate the page reports in the window title. Run `examples/iavis-cube/build-iavis-web.sh` once, with emsdk 7.0.1 active, to build the IAVis files; without them the page says what is missing. It draws on macOS (WKWebView). WebView2 on Windows has WebGPU as well, but this has only been run in a VM without a GPU, where the page reports that there is no adapter. WebKitGTK on Linux has no WebGPU yet, and the page says so.
+[examples/iavis-cube](examples/iavis-cube) runs [IAVis](https://github.com/auxid-org/iavis)' cube, built to WebAssembly, inside a LaVista window. The page draws with WebGPU where the webview has it, and with WebGL 2 elsewhere. The C++ host passes the page its starting settings (`--no-shadows`) and shows the frame rate the page reports in the window title. Run `examples/iavis-cube/build-iavis-web.sh` once, with emsdk 7.0.1 active, to build the IAVis files; without them the page says what is missing. It has drawn with WebGPU on macOS (WKWebView), and with WebGL 2 on Linux (WebKitGTK). WebView2 on Windows has WebGPU as well, but that has only been tried in a VM without a GPU, before the example had WebGL 2.
 
 ## What's in it
 
@@ -111,7 +111,7 @@ The page is plain HTML, CSS and JavaScript, with no build step needed. LaVista s
 | --- | --- | --- |
 | Windows | WebView2 (Edge's Chromium) | x64. Needs the WebView2 runtime, which Windows 10 and 11 normally have. WebGPU is in the page |
 | macOS | WKWebView, through native Cocoa code | arm64. WebGPU works in the page |
-| Linux | WebKitGTK 6.0 on GTK 4 | x64. No WebGPU: WebKitGTK 2.52 has a WebGPU setting, but turning it on still gives the page no `navigator.gpu` |
+| Linux | WebKitGTK 6.0 on GTK 4 | x64. WebGL 2 works in the page. No WebGPU: WebKitGTK 2.52 has a WebGPU setting, but turning it on still gives the page no `navigator.gpu` |
 
 ### Features
 

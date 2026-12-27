@@ -49,7 +49,7 @@
 <body>
   <!-- IAVis' cube sample draws into #canvas and writes its own progress and errors into #status. -->
   <canvas id="canvas"></canvas>
-  <div id="hud"><span id="fps">IAVis 3D on WebGPU, inside LaVista</span>
+  <div id="hud"><span id="fps">IAVis 3D, inside LaVista</span>
 <span id="status">Starting…</span>
 <button id="shadows" hidden>Shadows: on</button></div>
   <script type="module">
@@ -61,22 +61,18 @@
       throw new Error(text);
     };
 
-    // WebGPU in the webview: WKWebView on macOS and WebView2 on Windows have it; WebKitGTK on Linux
-    // does not yet, and a machine without a usable GPU has no adapter.
-    if (!navigator.gpu) {
-      fail("This webview has no WebGPU (navigator.gpu is missing). WebKitGTK on Linux does not ship it yet.");
-    }
-    if (!(await navigator.gpu.requestAdapter())) {
-      fail("WebGPU is here but there is no GPU adapter (no GPU, or the GPU is blocked for WebGPU).");
-    }
-
-    let createCubeSample, helpers;
+    // WKWebView on macOS and WebView2 on Windows have WebGPU. WebKitGTK on Linux has none, and neither does a machine
+    // whose GPU cannot do it, so those get the cube that was built for WebGL 2.
+    let createCubeSample, helpers, api;
     try {
-      createCubeSample = (await import("./iavis/iavis-webgpu-cube.mjs")).default;
       helpers = await import("./iavis/iavis-canvas.js");
+      api = await helpers.findGraphicsApi();
+      if (api) createCubeSample = (await import(`./iavis/iavis-${api}-cube.mjs`)).default;
     } catch {
       fail("The IAVis web files are missing. Run examples/iavis-cube/build-iavis-web.sh, then build IAVisCube again.");
     }
+    if (!api) fail("This webview has neither WebGPU nor WebGL 2.");
+    const apiName = api === "webgl2" ? "WebGL 2" : "WebGPU";
 
     // C++ -> page: the host says which shadow setting to start with.
     const settings = await window.cube_settings();
@@ -101,7 +97,7 @@
     let lastSent = 0;
     helpers.startFrameLoop(() => {}, {
       onStats: ({ fps: f }) => {
-        fps.textContent = `IAVis 3D on WebGPU, inside LaVista   ${f.toFixed(0)} fps`;
+        fps.textContent = `IAVis 3D on ${apiName}, inside LaVista   ${f.toFixed(0)} fps`;
         const now = performance.now();
         if (now - lastSent > 1000) {
           lastSent = now;
