@@ -1413,6 +1413,66 @@ namespace lavista::_internal
     return {};
   }
 
+  namespace
+  {
+    // WM_NCCALCSIZE gives the top of the sizing frame to the page, so nothing was left there to resize the window by.
+    // This child window lies over the first pixels of the page. It draws nothing, and answers as the frame would.
+    constexpr const wchar_t *TOP_EDGE_CLASS = L"LaVistaTopEdge";
+    constexpr int TOP_EDGE_PX = 5;
+    constexpr int TOP_CORNER_PX = 14;
+
+    auto CALLBACK top_edge_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param) -> LRESULT
+    {
+      switch (msg)
+      {
+      case WM_NCHITTEST: {
+        RECT r{};
+        GetWindowRect(hwnd, &r);
+        const int x = static_cast<short>(LOWORD(l_param));
+        const int corner = MulDiv(TOP_CORNER_PX, static_cast<int>(GetDpiForWindow(hwnd)), USER_DEFAULT_SCREEN_DPI);
+        return x < r.left + corner ? HTTOPLEFT : x >= r.right - corner ? HTTOPRIGHT : HTTOP;
+      }
+      case WM_NCLBUTTONDOWN:
+      case WM_NCLBUTTONDBLCLK:
+        ReleaseCapture();
+        return SendMessageW(GetParent(hwnd), msg, w_param, l_param);
+      case WM_ERASEBKGND:
+        return 1;
+      case WM_PAINT:
+        ValidateRect(hwnd, nullptr);
+        return 0;
+      default:
+        return DefWindowProcW(hwnd, msg, w_param, l_param);
+      }
+    }
+
+    auto layout_top_edge(HWND parent, int width) -> void
+    {
+      static const ATOM window_class = [] {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(WNDCLASSEXW);
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.lpszClassName = TOP_EDGE_CLASS;
+        wc.lpfnWndProc = top_edge_proc;
+        return RegisterClassExW(&wc);
+      }();
+      HWND edge = FindWindowExW(parent, nullptr, TOP_EDGE_CLASS, nullptr);
+      if (edge == nullptr && window_class != 0)
+      {
+        edge = CreateWindowExW(0, TOP_EDGE_CLASS, L"", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0, parent, nullptr,
+                               GetModuleHandleW(nullptr), nullptr);
+      }
+      if (edge == nullptr)
+      {
+        return;
+      }
+      const bool resizable = (GetWindowLongPtrW(parent, GWL_STYLE) & WS_THICKFRAME) != 0 && IsZoomed(parent) == FALSE;
+      const int height = MulDiv(TOP_EDGE_PX, static_cast<int>(GetDpiForWindow(parent)), USER_DEFAULT_SCREEN_DPI);
+      SetWindowPos(edge, HWND_TOP, 0, 0, width, height,
+                   SWP_NOACTIVATE | (resizable ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+    }
+  } // namespace
+
   auto platform_layout_webviews(Window window) -> void
   {
     if (window_ptr(window)->platform.hwnd == nullptr || !IsWindow(window_ptr(window)->platform.hwnd))
@@ -1454,6 +1514,7 @@ namespace lavista::_internal
     {
       MoveWindow(main_widget, 0, tb_h, total_w, content_h > 0 ? content_h : 1, TRUE);
     }
+    layout_top_edge(window_ptr(window)->platform.hwnd, total_w);
     win64_notify_webview_parent_moved(window_ptr(window)->webview);
   }
 
