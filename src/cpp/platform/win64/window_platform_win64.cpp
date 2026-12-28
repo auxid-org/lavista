@@ -662,6 +662,15 @@ namespace lavista::_internal
           }
           return DefWindowProcW(hwnd, msg, w_param, l_param);
         }
+        case WM_SETFOCUS: {
+          // Windows gives the keyboard to this window when the user comes back to it, or closes a dialog. Without
+          // this, the page would not get it before a click.
+          if (is_open(state) && window_ptr(state)->webview != nullptr)
+          {
+            (void) _internal::platform_focus_window_content(state);
+          }
+          return 0;
+        }
         case WM_DISPLAYCHANGE:
         case WM_DPICHANGED: {
           if (is_open(state))

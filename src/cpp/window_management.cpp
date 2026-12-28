@@ -522,7 +522,10 @@ namespace lavista
 
   static auto update_drag_strip_eval(Window window, const WindowDragStripOptions &opts) -> Result<void>
   {
+    // The page that is open now, and every page after it: those run the script of the first strip again.
     const String js = _internal::drag_region_script(opts);
+    AU_TRY_DISCARD(_internal::webview_error_to_result(webview_init(window_ptr(window)->webview, js.c_str()),
+                                                      "webview_init(drag-strip)"));
     return _internal::webview_error_to_result(webview_eval(window_ptr(window)->webview, js.c_str()),
                                               "webview_eval(drag-strip)");
   }

@@ -971,6 +971,96 @@ namespace lavista::_internal
     }
   } // namespace
 
+  namespace
+  {
+    // GTK gives an undecorated window no edges to resize it by, so the outermost pixels of the page do that.
+    constexpr double LINUX_RESIZE_EDGE_PX = 5.0;
+    constexpr double LINUX_RESIZE_CORNER_PX = 14.0;
+
+    struct LinuxResizeEdge
+    {
+      GdkSurfaceEdge edge;
+      const char *cursor;
+    };
+
+    auto linux_resize_edge_at(GtkWindow *window, double x, double y) -> const LinuxResizeEdge *
+    {
+      static constexpr LinuxResizeEdge EDGES[] = {
+          {GDK_SURFACE_EDGE_NORTH_WEST, "nw-resize"}, {GDK_SURFACE_EDGE_NORTH, "n-resize"},
+          {GDK_SURFACE_EDGE_NORTH_EAST, "ne-resize"}, {GDK_SURFACE_EDGE_WEST, "w-resize"},
+          {GDK_SURFACE_EDGE_EAST, "e-resize"},        {GDK_SURFACE_EDGE_SOUTH_WEST, "sw-resize"},
+          {GDK_SURFACE_EDGE_SOUTH, "s-resize"},       {GDK_SURFACE_EDGE_SOUTH_EAST, "se-resize"},
+      };
+      if (!gtk_window_get_resizable(window) || gtk_window_is_maximized(window) || gtk_window_is_fullscreen(window))
+        return nullptr;
+      const double right = gtk_widget_get_width(GTK_WIDGET(window)) - x;
+      const double bottom = gtk_widget_get_height(GTK_WIDGET(window)) - y;
+      if (std::min({x, y, right, bottom}) >= LINUX_RESIZE_EDGE_PX)
+        return nullptr;
+      const bool north = y < LINUX_RESIZE_CORNER_PX;
+      const bool south = bottom < LINUX_RESIZE_CORNER_PX;
+      const bool west = x < LINUX_RESIZE_CORNER_PX;
+      const bool east = right < LINUX_RESIZE_CORNER_PX;
+      if (north)
+        return &EDGES[west ? 0 : east ? 2 : 1];
+      if (south)
+        return &EDGES[west ? 5 : east ? 7 : 6];
+      return &EDGES[west ? 3 : 4];
+    }
+
+    auto linux_install_resize_edges(GtkWidget *window_widget) -> void
+    {
+      GtkEventController *const motion = gtk_event_controller_motion_new();
+      gtk_event_controller_set_propagation_phase(motion, GTK_PHASE_CAPTURE);
+      g_signal_connect(motion, "motion",
+                       G_CALLBACK(+[](GtkEventControllerMotion *controller, double x, double y, gpointer) {
+                         // The page sets the cursor of its own widget, so this one has to go there too.
+                         static constexpr const char *PAGE_CURSOR = "lavista-page-cursor";
+                         GtkWidget *const root = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(controller));
+                         GtkWidget *const under = gtk_widget_pick(root, x, y, GTK_PICK_DEFAULT);
+                         if (under == nullptr)
+                           return;
+                         const LinuxResizeEdge *const edge = linux_resize_edge_at(GTK_WINDOW(root), x, y);
+                         const bool changed = g_object_get_data(G_OBJECT(under), PAGE_CURSOR) != nullptr;
+                         if (edge != nullptr)
+                         {
+                           g_object_set_data(G_OBJECT(under), PAGE_CURSOR, GINT_TO_POINTER(1));
+                           gtk_widget_set_cursor_from_name(under, edge->cursor);
+                         }
+                         else if (changed)
+                         {
+                           g_object_set_data(G_OBJECT(under), PAGE_CURSOR, nullptr);
+                           gtk_widget_set_cursor(under, nullptr);
+                         }
+                       }),
+                       nullptr);
+      gtk_widget_add_controller(window_widget, motion);
+
+      GtkGesture *const press = gtk_gesture_click_new();
+      gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(press), GDK_BUTTON_PRIMARY);
+      gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(press), GTK_PHASE_CAPTURE);
+      g_signal_connect(press, "pressed", G_CALLBACK(+[](GtkGestureClick *gesture, int, double x, double y, gpointer) {
+                         GtkEventController *const controller = GTK_EVENT_CONTROLLER(gesture);
+                         GtkWidget *const root = gtk_event_controller_get_widget(controller);
+                         const LinuxResizeEdge *const edge = linux_resize_edge_at(GTK_WINDOW(root), x, y);
+                         GdkSurface *const surface = gtk_native_get_surface(GTK_NATIVE(root));
+                         if (edge == nullptr || surface == nullptr || !GDK_IS_TOPLEVEL(surface))
+                           return;
+                         gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+                         double offset_x = 0.0;
+                         double offset_y = 0.0;
+                         gtk_native_get_surface_transform(GTK_NATIVE(root), &offset_x, &offset_y);
+                         gdk_toplevel_begin_resize(GDK_TOPLEVEL(surface), edge->edge,
+                                                   gtk_event_controller_get_current_event_device(controller),
+                                                   GDK_BUTTON_PRIMARY, x + offset_x, y + offset_y,
+                                                   gtk_event_controller_get_current_event_time(controller));
+                         gtk_event_controller_reset(controller); // the window manager takes the release
+                       }),
+                       nullptr);
+      gtk_widget_add_controller(window_widget, GTK_EVENT_CONTROLLER(press));
+    }
+  } // namespace
+
   auto platform_apply_post_webview_setup(Window_T &state, i32 width, i32 height) -> Result<void>
   {
     /* Upstream webview.h (GTK backend) has a bug where set_size_impl falls through to
@@ -981,10 +1071,11 @@ namespace lavista::_internal
      * what webview_set_size() would have done on success. */
     if (state.platform.gtk_window != nullptr)
     {
+      linux_install_resize_edges(GTK_WIDGET(state.platform.gtk_window));
       const int w = static_cast<int>(width);
       const int h = static_cast<int>(height);
+      // Not gtk_widget_set_size_request: that is a minimum, so the user could never make the window smaller.
       gtk_window_set_default_size(state.platform.gtk_window, w, h);
-      gtk_widget_set_size_request(GTK_WIDGET(state.platform.gtk_window), w, h);
     }
     platform_layout_webviews(state.handle);
     return {};
@@ -1640,7 +1731,6 @@ namespace lavista::_internal
       const int w = static_cast<int>(width);
       const int h = static_cast<int>(height);
       gtk_window_set_default_size(window_ptr(window)->platform.gtk_window, w, h);
-      gtk_widget_set_size_request(GTK_WIDGET(window_ptr(window)->platform.gtk_window), w, h);
       gtk_widget_queue_allocate(GTK_WIDGET(window_ptr(window)->platform.gtk_window));
     }
     platform_layout_webviews(window);
