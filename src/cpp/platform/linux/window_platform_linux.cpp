@@ -43,8 +43,12 @@ module;
 #include <sys/wait.h>  // waitpid
 #include <unistd.h>    // fork / execlp / _exit
 
+#if defined(GDK_WINDOWING_WAYLAND)
+#  include <gdk/wayland/gdkwayland.h>
+#endif
 #if defined(GDK_WINDOWING_X11)
 #  include <X11/Xlib.h>
+#  include <X11/Xutil.h> // XSetClassHint
 #  include <gdk/x11/gdkx.h>
 #undef Status // X11 has a macro with this name, and we have au::Status.
 #endif
@@ -1008,6 +1012,42 @@ namespace lavista::_internal
       return &EDGES[west ? 3 : 4];
     }
 
+    // The desktop finds the name and the icon of a window by its application id: the name of the program, or the id of
+    // the Flatpak, as the .desktop file has it. GTK would take it from g_set_prgname, but WebKitGTK names its storage
+    // folder after that too, so existing apps would lose what their pages have stored.
+    auto linux_set_application_id(GtkWidget *window_widget, gpointer) -> void
+    {
+      std::string id;
+      if (const char *const flatpak_id = g_getenv("FLATPAK_ID"); flatpak_id != nullptr && *flatpak_id != '\0')
+      {
+        id = flatpak_id;
+      }
+      else
+      {
+        std::error_code error;
+        id = std::filesystem::read_symlink("/proc/self/exe", error).filename().string();
+      }
+      GdkSurface *const surface = gtk_native_get_surface(GTK_NATIVE(window_widget));
+      if (id.empty() || surface == nullptr)
+      {
+        return;
+      }
+#if defined(GDK_WINDOWING_WAYLAND)
+      if (GDK_IS_WAYLAND_TOPLEVEL(surface))
+      {
+        gdk_wayland_toplevel_set_application_id(GDK_TOPLEVEL(surface), id.c_str());
+      }
+#endif
+#if defined(GDK_WINDOWING_X11)
+      if (GDK_IS_X11_SURFACE(surface))
+      {
+        XClassHint hint{id.data(), id.data()};
+        XSetClassHint(gdk_x11_display_get_xdisplay(gdk_surface_get_display(surface)), gdk_x11_surface_get_xid(surface),
+                      &hint);
+      }
+#endif
+    }
+
     auto linux_install_resize_edges(GtkWidget *window_widget) -> void
     {
       GtkEventController *const motion = gtk_event_controller_motion_new();
@@ -1124,6 +1164,9 @@ namespace lavista::_internal
     gtk_window_set_default_size(GTK_WINDOW(window_widget), width, height);
     gtk_window_set_title(GTK_WINDOW(window_widget), title.c_str());
     gtk_window_set_decorated(GTK_WINDOW(window_widget), FALSE);
+    // X11 wants it before the window is on the screen, and GDK takes it for Wayland only afterwards.
+    g_signal_connect_after(window_widget, "realize", G_CALLBACK(linux_set_application_id), nullptr);
+    g_signal_connect_after(window_widget, "map", G_CALLBACK(linux_set_application_id), nullptr);
 
     state.platform.gtk_window = GTK_WINDOW(window_widget);
 
