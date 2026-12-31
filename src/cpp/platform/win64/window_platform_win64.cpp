@@ -514,7 +514,7 @@ namespace lavista::_internal
       auto STDMETHODCALLTYPE GiveFeedback(DWORD) -> HRESULT override { return DRAGDROP_S_USEDEFAULTCURSORS; }
     };
 
-    // DoDragDrop needs the calling thread OLE-initialised. Done once, lazily, on the UI
+    // WebView2 and DoDragDrop need the calling thread OLE-initialised. Done once, on the UI
     // thread and never torn down: the initialisation must outlive every drag, and there is
     // no safe point to unwind it while WebView2 still holds apartment objects.
     static auto win64_ensure_ole_initialised() -> bool
@@ -523,7 +523,7 @@ namespace lavista::_internal
         const HRESULT hr = OleInitialize(nullptr);
         if (FAILED(hr))
         {
-          au::auxid::get_thread_logger().warn("[drag-out] OleInitialize failed (hr=0x{:08x})",
+          au::auxid::get_thread_logger().warn("OleInitialize failed (hr=0x{:08x})",
                                               static_cast<u32>(hr));
           return false;
         }
@@ -842,6 +842,11 @@ namespace lavista::_internal
     // webview exists fires a WM_SIZE that re-lays out the content to the maximized client
     // area. The window is created at its normal/restore bounds (width/height/x/y).
     (void) start_maximized;
+
+    // Showing a window happens to initialise COM as well, but one that starts hidden has nobody else to do it.
+    if (!win64_ensure_ole_initialised())
+      return fail(Status::Failed, "this thread uses COM in a way that windows cannot, see COINIT_APARTMENTTHREADED");
+
     const DWORD window_style =
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | (start_hidden ? 0 : WS_VISIBLE);
     HWND hwnd =
