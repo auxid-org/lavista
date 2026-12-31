@@ -34,15 +34,23 @@ hello-lavista has been built and run on macOS arm64 (Homebrew LLVM), Windows 10 
 
 ### Linking
 
-LaVista is used through C++ modules: `import lavista;`. Link with `LaVista`. That takes Clang 21 or newer (22 on Windows), with C++20 or newer. Your program and LaVista are built together, so both need the same C++ standard.
+LaVista has three interfaces. Which one you use depends on your compiler:
 
-LaVista has no headers for other C++ compilers or for C. To use it from there, put the code that needs it into a library of your own with a C API. [Auxid's guide](https://github.com/auxid-org/libauxid/blob/main/docs/C-API.md) shows how.
+| Your compiler | Interface | Link with |
+| --- | --- | --- |
+| Clang 21 or newer (22 on Windows), with C++20 or newer | C++ modules: `import lavista;` | `LaVista` |
+| Any other C++ compiler, with C++17 or newer | [lavista.hpp](include/lavista/lavista.hpp), a header-only wrapper in standard C++ | `lavista::lavista` |
+| Any C compiler, with C99 or newer | [lavista.h](include/lavista/lavista.h), a plain C header | `lavista::lavista` |
+
+The modules are the first choice, because [Auxid's validator](https://github.com/auxid-org/auxid-cli) can check the code that uses them. Clang builds them together with your program, so both need the same C++ standard.
+
+The two headers use LaVista as a shared library with a C API, so your compiler and C++ standard don't have to match the ones it was built with. Building that library still takes Clang. The C++ wrapper has the names and classes of the modules, and CI tests it with GCC and Microsoft's `cl`. Use either the modules or the wrapper in one file, not both. [C and other compilers](#c-and-other-compilers) shows how to install and use it.
 
 ### A first program
 
 In a project made with `auxid new`, `auxid add package lavista` is all it takes. Otherwise:
 
-You need CMake 3.28 or newer and Clang 21 or newer. GCC and Microsoft's `cl` aren't supported. On macOS use Homebrew LLVM (`brew install llvm ninja`), because AppleClang can't build C++20 modules. On Windows, Clang must be version 22 or newer for the VS 2026 standard library; the Clang that ships with Visual Studio is older, so install LLVM separately. On Linux you also need the GTK 4 and WebKitGTK 6.0 development packages (`libgtk-4-dev libwebkitgtk-6.0-dev` on Debian and Ubuntu).
+You need CMake 3.28 or newer and Clang 21 or newer. Other compilers can use the [C API](#c-and-other-compilers). On macOS use Homebrew LLVM (`brew install llvm ninja`), because AppleClang can't build C++20 modules. On Windows, Clang must be version 22 or newer for the VS 2026 standard library; the Clang that ships with Visual Studio is older, so install LLVM separately. On Linux you also need the GTK 4 and WebKitGTK 6.0 development packages (`libgtk-4-dev libwebkitgtk-6.0-dev` on Debian and Ubuntu).
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
@@ -138,6 +146,46 @@ The page is plain HTML, CSS and JavaScript, with no build step needed. LaVista s
 **Embedded pages.** `lavista_embed_bundle(<target> DIR <dist-dir>)` packs a built SPA into the executable, and `load_embedded_bundle()` serves it from there, so the app ships as one file. This works on Windows and Linux.
 
 **Asking what works.** `supports(Capability)` says whether the current platform can do something, such as dragging files out or raising a window, so code can branch on it instead of guessing. [docs/CONTRACT.md](docs/CONTRACT.md) has the rules each platform follows.
+
+## C and other compilers
+
+[lavista.h](include/lavista/lavista.h) is the same API for C99, in a shared library that works with every C and C++ compiler. [lavista.hpp](include/lavista/lavista.hpp) wraps it for C++17, header-only, with the names and classes of the modules.
+
+```bash
+cmake --install out/build/LaVista-x64-linux --config Release --component lavista --prefix <somewhere>
+```
+
+```cmake
+find_package(lavista 0.1 REQUIRED)
+target_link_libraries(my_app PRIVATE lavista::lavista)
+```
+
+```cpp
+#include <lavista/lavista.hpp>
+
+#include <cstdio>
+#include <utility>
+
+int main()
+{
+  lavista::WindowOptions options;
+  options.title = "My App";
+  options.spa_bundle_path = "web"; // a folder with index.html
+  auto made = lavista::Window::create(options);
+  if (!made)
+  {
+    std::puts(made.unwrap_err().describe().c_str());
+    return 1;
+  }
+
+  const lavista::Window window = std::move(made).unwrap();
+  while (window.update())
+    window.wait_for_events();
+  return window.destroy() ? 0 : 1;
+}
+```
+
+A page that is packed into your program works too: give its bytes to `spa_bundle_pack`. Only `load_embedded_bundle()`, which finds them for you, is left out.
 
 ## Building and testing
 

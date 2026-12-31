@@ -68,6 +68,13 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
           WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
 
+      - name: Use the installed C library with another compiler
+        run: |
+          cmake --install out/build/LaVista-x64-linux --config Release --component lavista --prefix "$PWD/out/lavista"
+          cmake -S tests/consumer -B out/consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ "-DCMAKE_PREFIX_PATH=$PWD/out/lavista"
+          cmake --build out/consumer
+          ctest --test-dir out/consumer --output-on-failure
+
   # Checks the Strict code, with the released auxid command. It builds the project itself, in out/auxid.
   strict:
     runs-on: ubuntu-24.04
@@ -117,6 +124,13 @@ jobs:
       - name: Test
         run: ctest --preset LaVista-arm64-darwin --output-on-failure
 
+      - name: Use the installed C library with another compiler
+        run: |
+          cmake --install out/build/LaVista-arm64-darwin --config Release --component lavista --prefix "$PWD/out/lavista"
+          cmake -S tests/consumer -B out/consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=/usr/bin/cc -DCMAKE_CXX_COMPILER=/usr/bin/c++ "-DCMAKE_PREFIX_PATH=$PWD/out/lavista"
+          cmake --build out/consumer
+          ctest --test-dir out/consumer --output-on-failure
+
   build-windows-clang:
     runs-on: windows-latest
     permissions:
@@ -147,3 +161,10 @@ jobs:
 
       - name: Test
         run: ctest --preset LaVista-x64-windows-clang --output-on-failure
+
+      - name: Use the installed C library with another compiler
+        run: |
+          cmake --install out/build/LaVista-x64-windows-clang --config Release --component lavista --prefix "$PWD/out/lavista"
+          cmake -S tests/consumer -B out/consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DCMAKE_PREFIX_PATH=$PWD/out/lavista"
+          cmake --build out/consumer
+          ctest --test-dir out/consumer --output-on-failure
