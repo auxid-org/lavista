@@ -9,6 +9,11 @@
 
 // Uses the C++17 wrapper without Auxid. With a folder of a page in LAVISTA_WINDOW_TEST_PAGE it opens a real window.
 
+// Microsoft's compiler warns about functions of the standard, such as getenv().
+#ifndef _CRT_SECURE_NO_WARNINGS
+#  define _CRT_SECURE_NO_WARNINGS
+#endif
+
 #include <lavista/lavista.hpp>
 
 #include <cstdio>

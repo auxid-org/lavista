@@ -11,6 +11,11 @@
 
 /* Uses the C API as a C99 program does. With a folder of a page in LAVISTA_WINDOW_TEST_PAGE it opens a real window. */
 
+/* Microsoft's compiler warns about functions of standard C, such as getenv(). */
+#ifndef _CRT_SECURE_NO_WARNINGS
+#  define _CRT_SECURE_NO_WARNINGS
+#endif
+
 #include <lavista/lavista.h>
 
 #include <stdio.h>
