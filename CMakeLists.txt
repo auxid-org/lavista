@@ -47,6 +47,8 @@ option(LAVISTA_WINDOW_TESTS "Run WindowTests (needs a display) as part of ctest"
 include(cmake/find_deps.cmake)
 include(cmake/LaVistaEmbedBundle.cmake)
 
+option(LaVista_BUILD_SHARED_C "Build the C API as a shared library, for programs of any compiler" ${LaVista_IS_TOP_LEVEL})
+
 add_subdirectory(src)
 
 if(LaVista_BUILD_EXAMPLES)

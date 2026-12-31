@@ -11,4 +11,11 @@ license = "Apache-2.0"
 # Checked in a project of their own, so their marks are taken as true.
 believe = ["libauxid/"]
 # Other people's code. Strict code needs a trusted wrapper to call it.
-exclude = ["libauxid/include/auxid/vendor/", "third_party/", "_deps/"]
+exclude = [
+    "libauxid/include/auxid/vendor/", "third_party/", "_deps/",
+    # For C, and for C++17 programs without Auxid. The tests use them with every compiler.
+    "include/lavista/lavista.h",
+    "include/lavista/lavista.hpp",
+    "tests/c/",
+    "tests/consumer/",
+]

@@ -60,6 +60,8 @@ elseif(APPLE)
     set_source_files_properties(cpp/platform/macos/window_platform_macos.mm
         PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(LaVista PRIVATE "-framework Cocoa" "-framework WebKit")
+    # The glue between C++ and Objective-C++ has C names, which must not leave the C library.
+    set_target_properties(LaVista PROPERTIES CXX_VISIBILITY_PRESET hidden OBJCXX_VISIBILITY_PRESET hidden)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_include_directories(LaVista PRIVATE hpp/platform/linux)
     target_sources(LaVista PRIVATE
@@ -94,4 +96,22 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   if(LaVista_GTK4_CFLAGS_OTHER)
     target_compile_options(LaVista PUBLIC ${LaVista_GTK4_CFLAGS_OTHER})
   endif()
+endif()
+
+# The C API as a shared library, with everything inside. Programs of any C or C++ compiler can use it.
+if(LaVista_BUILD_SHARED_C AND NOT EMSCRIPTEN)
+    set(header "${CMAKE_CURRENT_LIST_DIR}/../include/lavista/lavista.h")
+    file(STRINGS "${header}" version_lines REGEX "#define LAVISTA_VERSION_(MAJOR|MINOR|PATCH) [0-9]+")
+    string(REGEX MATCHALL "[0-9]+" version "${version_lines}")
+    list(JOIN version "." version)
+
+    auxid_add_c_library(lavista_shared
+        NAME lavista
+        PREFIX lavista_
+        VERSION ${version}
+        SOURCES cpp/lavista_c.cpp
+        INCLUDE_DIR "${CMAKE_CURRENT_LIST_DIR}/../include"
+        HEADERS lavista/lavista.h lavista/lavista.hpp
+        LINK LaVista libauxid
+    )
 endif()
